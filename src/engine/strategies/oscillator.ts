@@ -2,8 +2,8 @@
 // Each strategy performs its own indicator calculation and rule evaluation.
 
 import type { Candle, MaybeNum, StrategyDefinition } from '../types';
-import { adx, atr, bollinger, cci, closes, crossedAbove, crossedBelow, ema, macd, rsi, sma, stochastic, williamsR } from '../indicators';
-import { atrAt, buildSetup, clamp, conditionFromAdx, fmtNum, lastNum, longSetup, noSetup, pct, shortSetup } from './helpers';
+import { adx, atr, bollinger, cci, closes, ema, macd, rsi, smaNullable, stochastic, williamsR } from '../indicators';
+import { atrAt, buildSetup, clamp, conditionFromAdx, fmtNum, lastNum, longSetup, noSetup, shortSetup } from './helpers';
 
 // 9 ---------------------------------------------------------------------------
 const rsiReversal: StrategyDefinition = {
@@ -149,7 +149,7 @@ const bollingerReversion: StrategyDefinition = {
       const m = bb.middle[i];
       width[i] = u !== null && l !== null && m !== null && m !== 0 ? (u - l) / m : null;
     }
-    const widthAvg = sma(width, 50);
+    const widthAvg = smaNullable(width, 50);
     const warmup = 62;
 
     const reversionLevels = (entry: number, a: number, isLong: boolean, mid: number | null) => {
@@ -230,8 +230,7 @@ const cciReversal: StrategyDefinition = {
   bestTimeframes: ['M15', 'M30', 'H1', 'H4'],
   riskProfile: 'Balanced',
   prepare(candles) {
-    const cl = closes(candles);
-    const cciS = cci(cl, 20);
+    const cciS = cci(candles, 20);
     const atrS = atr(candles, 14);
     const warmup = 42;
 
@@ -300,7 +299,6 @@ const williamsReversal: StrategyDefinition = {
   bestTimeframes: ['M5', 'M15', 'M30', 'H1'],
   riskProfile: 'Aggressive',
   prepare(candles) {
-    const cl = closes(candles);
     const wr = williamsR(candles, 14);
     const atrS = atr(candles, 14);
     const warmup = 22;
@@ -365,14 +363,14 @@ const macdHistogram: StrategyDefinition = {
 
     return {
       warmup,
-      series: { MACD: m.macd, Signal: m.signal, Histogram: m.hist },
+      series: { MACD: m.macd, Signal: m.signal, Histogram: m.histogram },
       evaluate(i) {
         if (i < warmup) return noSetup('Warming up MACD(12,26,9).');
         const c = candles[i];
         const a = atrAt(atrS, i, c.close * 0.002);
         const adxv = lastNum(adxS.adx, i, 15);
-        const h = m.hist[i];
-        const hPrev = m.hist[i - 1];
+        const h = m.histogram[i];
+        const hPrev = m.histogram[i - 1];
         const macdV = lastNum(m.macd, i, 0);
         const sigV = lastNum(m.signal, i, 0);
         if (h === null || hPrev === null) return noSetup('MACD histogram unavailable.');
@@ -430,8 +428,8 @@ function buildStochRsi(closesArr: MaybeNum[], rsiPeriod: number, stochPeriod: nu
     if (count < stochPeriod) continue;
     raw[i] = hi - lo > 0 ? ((r[i] as number) - lo) / (hi - lo) * 100 : 50;
   }
-  const k = sma(raw, kSmooth);
-  const d = sma(k, dSmooth);
+  const k = smaNullable(raw, kSmooth);
+  const d = smaNullable(k, dSmooth);
   return { k, d, rsiSeries: r };
 }
 
@@ -556,7 +554,7 @@ const divergenceDetector: StrategyDefinition = {
             const risk = Math.max(sl - c.close, a * 1.2);
             const conf = clamp(62 + (r1 - r2 - 1.5) * 4, 0, 90);
             if (fresh && sl > c.close) {
-              return buildSetup({ action: 'SELL', direction: 'short', entry: c.close, stopLoss: sl, takeProfit: c.close - risk * 2, confidence: conf, condition: 'Bearish RSI divergence confirmed', reasons: [`Pivot high ${p2} made a higher price high than pivot ${p1} while RSI fell from ${r1.toFixed(1)} to ${r2.toFixed(1)}.`, 'Momentum is not confirming the new high — bearish divergence.', 'Stop 0.6×ATR beyond the swing high; target 2R.'], metrics, markers: [{ index: p1, price: candles[p1].high, kind: 'bear' }, { index: p2, price: candles[p2].high, kind: 'bear' }] });
+              return buildSetup({ action: 'SELL', direction: 'short', entry: c.close, stopLoss: sl, takeProfit: c.close - risk * 2, confidence: conf, condition: 'Bearish RSI divergence confirmed', reasons: [`Pivot high ${p2} made a higher price high than pivot ${p1} while RSI fell from ${r1.toFixed(1)} to ${r2.toFixed(1)}.`, 'Momentum is not confirming the new high — bearish divergence.', 'Stop 0.6×ATR beyond the swing high; target 2R.'], metrics });
             }
             return buildSetup({ action: 'WAIT', direction: 'short', entry: c.close, stopLoss: sl, takeProfit: c.close - risk * 2, confidence: conf - 12, condition: 'Bearish divergence in play (not fresh)', reasons: [`RSI(14) at ${r2.toFixed(1)} is below its reading at the prior higher price high (${r1.toFixed(1)}).`, 'Divergence was confirmed earlier; wait for a fresh confirmation or breakdown.'], metrics, trigger: `Break below the intervening swing low ${fmtNum(Math.min(candles[p1].low, candles[p2].low), 5)}` });
           }
@@ -572,7 +570,7 @@ const divergenceDetector: StrategyDefinition = {
             const risk = Math.max(c.close - sl, a * 1.2);
             const conf = clamp(62 + (r2 - r1 - 1.5) * 4, 0, 90);
             if (fresh && sl < c.close) {
-              return buildSetup({ action: 'BUY', direction: 'long', entry: c.close, stopLoss: sl, takeProfit: c.close + risk * 2, confidence: conf, condition: 'Bullish RSI divergence confirmed', reasons: [`Pivot low ${p2} made a lower price low than pivot ${p1} while RSI rose from ${r1.toFixed(1)} to ${r2.toFixed(1)}.`, 'Selling pressure is fading — bullish divergence.', 'Stop 0.6×ATR beyond the swing low; target 2R.'], metrics, markers: [{ index: p1, price: candles[p1].low, kind: 'bull' }, { index: p2, price: candles[p2].low, kind: 'bull' }] });
+              return buildSetup({ action: 'BUY', direction: 'long', entry: c.close, stopLoss: sl, takeProfit: c.close + risk * 2, confidence: conf, condition: 'Bullish RSI divergence confirmed', reasons: [`Pivot low ${p2} made a lower price low than pivot ${p1} while RSI rose from ${r1.toFixed(1)} to ${r2.toFixed(1)}.`, 'Selling pressure is fading — bullish divergence.', 'Stop 0.6×ATR beyond the swing low; target 2R.'], metrics });
             }
             return buildSetup({ action: 'WAIT', direction: 'long', entry: c.close, stopLoss: sl, takeProfit: c.close + risk * 2, confidence: conf - 12, condition: 'Bullish divergence in play (not fresh)', reasons: [`RSI(14) at ${r2.toFixed(1)} is above its reading at the prior lower price low (${r1.toFixed(1)}).`, 'Divergence was confirmed earlier; wait for a fresh confirmation or breakout.'], metrics, trigger: `Break above the intervening swing high ${fmtNum(Math.max(candles[p1].high, candles[p2].high), 5)}` });
           }

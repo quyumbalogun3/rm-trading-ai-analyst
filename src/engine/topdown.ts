@@ -6,7 +6,7 @@
 // Result: BUY / SELL / WAIT / CONSOLIDATION per timeframe with entry, stop,
 // target and a clearly-labelled market condition. All inputs are demo candles.
 
-import type { Action, Candle, Direction, MaybeNum, TimeframeId } from './types';
+import type { Action, Candle, Direction, TimeframeId } from './types';
 import { adx, atr, ema, rsi } from './indicators';
 import { atrAt, clamp, conditionFromAdx, fmtNum, roundPrice } from './strategies/helpers';
 

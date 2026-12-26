@@ -16,7 +16,7 @@ function utcHourOfDay(timeMs: number): number {
 function barMinutes(candles: Candle[]): number {
   if (candles.length < 3) return 0;
   const a = candles[candles.length - 2].time - candles[candles.length - 3].time;
-  const b = candles[candles.length - 3].time - candles[candles.length - 4];
+  const b = candles[candles.length - 3].time - candles[candles.length - 4].time;
   return Math.round(Math.min(a, b) / 60000);
 }
 
@@ -91,7 +91,6 @@ const srZoneBreakout: StrategyDefinition = {
         const resistance = resistances.length ? resistances.reduce((b, z) => (z.low < b.low ? z : b)) : null;
 
         const rangePos = c.high - c.low > 0 ? (c.close - c.low) / (c.high - c.low) : 0.5;
-        const body = Math.abs(c.close - c.open);
         const atrMove = av > 0 ? Math.abs(c.close - c.open) / av : 0;
 
         if (resistance) {

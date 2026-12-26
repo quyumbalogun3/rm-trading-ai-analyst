@@ -596,7 +596,6 @@ const vwapReversion: StrategyDefinition = {
           if (distAtr <= -1.5 && c.close > c.open) {
             const entry = c.close;
             const sl = c.low - av * 0.25;
-            const risk = Math.max(entry - sl, av * 0.5);
             return buildSetup({
               action: 'BUY',
               direction: 'long',
@@ -616,7 +615,6 @@ const vwapReversion: StrategyDefinition = {
           if (distAtr >= 1.5 && c.close < c.open) {
             const entry = c.close;
             const sl = c.high + av * 0.25;
-            const risk = Math.max(sl - entry, av * 0.5);
             return buildSetup({
               action: 'SELL',
               direction: 'short',
