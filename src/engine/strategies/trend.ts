@@ -308,7 +308,6 @@ const ichimokuCloud: StrategyDefinition = {
     const n = candles.length;
     const hi = candles.map((c) => c.high);
     const lo = candles.map((c) => c.low);
-    const cl = closes(candles);
 
     const midpoint = (period: number, i: number): number | null => {
       if (i < period - 1) return null;

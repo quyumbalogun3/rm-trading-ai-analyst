@@ -408,9 +408,9 @@ const macdHistogram: StrategyDefinition = {
 };
 
 // 15 --------------------------------------------------------------------------
-function buildStochRsi(closesArr: MaybeNum[], rsiPeriod: number, stochPeriod: number, kSmooth: number, dSmooth: number) {
-  const r = rsi(closesArr, rsiPeriod);
-  const n = closesArr.length;
+function buildStochRsi(closesNum: number[], rsiPeriod: number, stochPeriod: number, kSmooth: number, dSmooth: number) {
+  const r = rsi(closesNum, rsiPeriod);
+  const n = closesNum.length;
   const raw: MaybeNum[] = new Array(n).fill(null);
   for (let i = 0; i < n; i += 1) {
     if (r[i] === null) continue;
