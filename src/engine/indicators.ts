@@ -417,3 +417,132 @@ export function crossedBelow(a: MaybeNum[], b: MaybeNum[], i: number): boolean {
   if (a1 === null || b1 === null || a0 === null || b0 === null) return false;
   return a1 < b1 && a0 >= b0;
 }
+
+// ---------------------------------------------------------------------------
+// Volume / flow indicators
+// ---------------------------------------------------------------------------
+
+/** On-Balance Volume: cumulative signed volume. */
+export function obv(candles: Candle[]): number[] {
+  const out: number[] = new Array(candles.length).fill(0);
+  for (let i = 1; i < candles.length; i += 1) {
+    const prev = out[i - 1];
+    const c = candles[i];
+    const pc = candles[i - 1].close;
+    out[i] = prev + (c.close > pc ? c.volume : c.close < pc ? -c.volume : 0);
+  }
+  return out;
+}
+
+/** Accumulation/Distribution line: cumulative money-flow volume. */
+export function adLine(candles: Candle[]): number[] {
+  const out: number[] = new Array(candles.length).fill(0);
+  for (let i = 0; i < candles.length; i += 1) {
+    const c = candles[i];
+    const range = c.high - c.low;
+    const mfv = range === 0 ? 0 : (((c.close - c.low) - (c.high - c.close)) / range) * c.volume;
+    out[i] = (i === 0 ? 0 : out[i - 1]) + mfv;
+  }
+  return out;
+}
+
+/** Chaikin Money Flow over a rolling period (range −1..+1). */
+export function cmf(candles: Candle[], period = 20): MaybeNum[] {
+  const n = candles.length;
+  const out: MaybeNum[] = new Array(n).fill(EMPTY);
+  if (n < period) return out;
+  const mfv: number[] = candles.map((c) => {
+    const range = c.high - c.low;
+    return range === 0 ? 0 : (((c.close - c.low) - (c.high - c.close)) / range) * c.volume;
+  });
+  for (let i = period - 1; i < n; i += 1) {
+    let sumMfv = 0;
+    let sumVol = 0;
+    for (let j = i - period + 1; j <= i; j += 1) {
+      sumMfv += mfv[j];
+      sumVol += candles[j].volume;
+    }
+    out[i] = sumVol === 0 ? 0 : sumMfv / sumVol;
+  }
+  return out;
+}
+
+/** Money Flow Index (0..100). */
+export function mfi(candles: Candle[], period = 14): MaybeNum[] {
+  const n = candles.length;
+  const out: MaybeNum[] = new Array(n).fill(EMPTY);
+  if (n <= period) return out;
+  const tp = candles.map((c) => (c.high + c.low + c.close) / 3);
+  for (let i = period; i < n; i += 1) {
+    let pos = 0;
+    let neg = 0;
+    for (let j = i - period + 1; j <= i; j += 1) {
+      const flow = tp[j] * candles[j].volume;
+      if (tp[j] > tp[j - 1]) pos += flow;
+      else if (tp[j] < tp[j - 1]) neg += flow;
+    }
+    const rs = neg === 0 ? 100 : pos / neg;
+    out[i] = 100 - 100 / (1 + rs);
+  }
+  return out;
+}
+
+export interface ChannelResult {
+  upper: MaybeNum[];
+  middle: MaybeNum[];
+  lower: MaybeNum[];
+}
+
+/** Donchian channel using the prior `period` bars (excludes the current bar). */
+export function donchian(candles: Candle[], period = 20): ChannelResult {
+  const n = candles.length;
+  const upper: MaybeNum[] = new Array(n).fill(EMPTY);
+  const lower: MaybeNum[] = new Array(n).fill(EMPTY);
+  const middle: MaybeNum[] = new Array(n).fill(EMPTY);
+  for (let i = period; i < n; i += 1) {
+    let hi = -Infinity;
+    let lo = Infinity;
+    for (let j = i - period; j < i; j += 1) {
+      hi = Math.max(hi, candles[j].high);
+      lo = Math.min(lo, candles[j].low);
+    }
+    upper[i] = hi;
+    lower[i] = lo;
+    middle[i] = (hi + lo) / 2;
+  }
+  return { upper, middle, lower };
+}
+
+/** Keltner channel: EMA of close ± multiplier × ATR. */
+export function keltner(candles: Candle[], period = 20, mult = 1.5): ChannelResult {
+  const c = closes(candles);
+  const middle = ema(c, period);
+  const a = atr(candles, period);
+  const n = candles.length;
+  const upper: MaybeNum[] = new Array(n).fill(EMPTY);
+  const lower: MaybeNum[] = new Array(n).fill(EMPTY);
+  for (let i = 0; i < n; i += 1) {
+    const m = middle[i];
+    const av = a[i];
+    if (m !== null && av !== null) {
+      upper[i] = m + mult * av;
+      lower[i] = m - mult * av;
+    }
+  }
+  return { upper, middle, lower };
+}
+
+/** Percentile rank of the latest value inside a window (0..100). */
+export function percentileRankInWindow(values: MaybeNum[], index: number, window = 100): MaybeNum {
+  const current = values[index];
+  if (current === null) return null;
+  let count = 0;
+  let below = 0;
+  for (let j = Math.max(0, index - window); j <= index; j += 1) {
+    const v = values[j];
+    if (v === null) continue;
+    count += 1;
+    if (v <= current) below += 1;
+  }
+  return count === 0 ? null : (below / count) * 100;
+}

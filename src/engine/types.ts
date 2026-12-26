@@ -73,7 +73,7 @@ export interface PreparedStrategy {
   zones?: () => Zone[];
 }
 
-export type StrategyCategory = 'Trend' | 'Momentum & Reversal' | 'Breakout & Range' | 'Price Action';
+export type StrategyCategory = 'Trend' | 'Oscillator' | 'Breakout' | 'Volume' | 'Price Action';
 
 export interface StrategyDefinition {
   id: string;
