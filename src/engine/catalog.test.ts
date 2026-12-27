@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { CATALOG_CATEGORIES, EXCHANGES, staticInstruments } from '../../shared/pairs.js';
 import { filterInstruments } from '../../shared/instrumentFilter.js';
-import { buildCatalog, pickListing } from '../../server/instruments.js';
+import { buildCatalog, pickListing, resolveExchangeForInstrument } from '../../server/instruments.js';
 
 type Inst = { symbol: string; name: string; market: string; category: string; [k: string]: unknown };
 type CatalogMergeInput = {
@@ -221,5 +221,31 @@ describe('server catalogue merge from exchange discoveries', () => {
     const sol = cat.instruments.find((i) => i.symbol === 'SOL/USD')!;
     const best = pickListing(sol, 'okx') as { marketSymbol: string };
     expect(best.marketSymbol).toBe('SOL-USD');
+  });
+
+  it('resolves exchange ids case-insensitively and returns the canonical catalogue id', () => {
+    const inst = {
+      market: 'crypto',
+      exchanges: ['kraken', 'okx'],
+      primaryExchange: 'kraken',
+      exchangeListings: [
+        { exchange: 'okx', marketSymbol: 'SOL-USD', rawQuote: 'USD' },
+        { exchange: 'kraken', marketSymbol: 'SOLUSD', rawQuote: 'USD' },
+      ],
+    };
+    expect(resolveExchangeForInstrument(inst, 'OKX')).toMatchObject({ exchange: 'okx', valid: true });
+    expect(resolveExchangeForInstrument(inst, 'okx')).toMatchObject({ exchange: 'okx', valid: true });
+    expect(resolveExchangeForInstrument(inst, '')).toMatchObject({ exchange: 'kraken', valid: true });
+    expect(resolveExchangeForInstrument(inst, 'binance')).toMatchObject({
+      exchange: null,
+      valid: false,
+      available: ['kraken', 'okx'],
+    });
+    expect(resolveExchangeForInstrument({ market: 'forex', exchanges: [] }, 'OKX')).toEqual({
+      exchange: null,
+      valid: true,
+      available: [],
+    });
+    expect(pickListing(inst, 'OKX')).toMatchObject({ exchange: 'okx' });
   });
 });
