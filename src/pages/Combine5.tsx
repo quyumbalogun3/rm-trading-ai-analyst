@@ -7,6 +7,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import CandleChart, { type ChartLevelSet } from '../components/CandleChart';
+import CombineStrategyPicker from '../components/CombineStrategyPicker';
 import { DrawingControls, DrawingDetails } from '../components/DrawingControls';
 import OverallPairSignal from '../components/OverallPairSignal';
 import { useOverallPairSignal } from '../hooks/useOverallPairSignal';
@@ -96,6 +97,7 @@ export default function Combine5() {
   const overallState = useOverallPairSignal();
   const { signal: overallSignal } = overallState;
   const [picked, setPicked] = useState<string[]>(FIRST_FIVE);
+  const [pickerSlot, setPickerSlot] = useState<number | null>(null);
   const [analysed, setAnalysed] = useState(false);
   const [visibility, setVisibility] = useState<DrawingVisibility>(allDrawingsVisible);
   const [slotVisible, setSlotVisible] = useState<Record<string, boolean>>({ S1: true, S2: true, S3: true, S4: true, S5: true });
@@ -131,6 +133,13 @@ export default function Combine5() {
     () => (result?.chart ? filterCombinedChartData(result.chart, visibility, slotVisible) : undefined),
     [result, visibility, slotVisible]
   );
+
+  const openPicker = (slot: number) => setPickerSlot(slot);
+  const selectFromPicker = (id: string) => {
+    if (pickerSlot === null) return;
+    changeSlot(pickerSlot, id);
+    setPickerSlot(null);
+  };
 
   const overallDecision = useMemo(() => (overallSignal ? buildTradeDecision(overallSignal) : null), [overallSignal]);
   const chartLevelSets = useMemo<ChartLevelSet[]>(() => {
@@ -192,26 +201,34 @@ export default function Combine5() {
         subtitle="Each slot has its own colour and S1–S5 tag on the chart. Picking a strategy already used in another slot swaps the two."
       >
         <div className="combine-slots">
-          {picked.map((id, i) => (
-            <div className="combine-slot" key={i} style={{ borderColor: `${STRATEGY_COLORS[i]}55` }}>
-              <span className="combine-tag" style={{ background: STRATEGY_COLORS[i] }}>
-                {STRATEGY_TAGS[i]}
-              </span>
-              <select
-                className="quick-select combine-select"
-                aria-label={`Strategy slot ${i + 1}`}
-                value={id}
-                onChange={(e) => changeSlot(i, e.target.value)}
-              >
-                {STRATEGIES.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.number}. {s.name}
-                  </option>
-                ))}
-              </select>
-              {analysed && result?.items[i] && <ActionBadge action={result.items[i].vote} size="sm" />}
-            </div>
-          ))}
+          {picked.map((id, i) => {
+            const current = getStrategyById(id);
+            return (
+              <div className="combine-slot" key={i} style={{ borderColor: `${STRATEGY_COLORS[i]}55` }}>
+                <span className="combine-tag" style={{ background: STRATEGY_COLORS[i] }}>
+                  {STRATEGY_TAGS[i]}
+                </span>
+                <button
+                  type="button"
+                  className="combine-select"
+                  aria-label={`Change ${STRATEGY_TAGS[i]} strategy, currently ${current ? `${current.number}. ${current.name}` : id}`}
+                  aria-haspopup="dialog"
+                  aria-expanded={pickerSlot === i}
+                  data-testid={`combine-slot-trigger-${i + 1}`}
+                  onClick={() => openPicker(i)}
+                >
+                  <span className="combine-select-main">
+                    <strong>
+                      {current ? `${current.number}. ${current.name}` : id}
+                    </strong>
+                    <span>{current ? `${current.category} · Choose a different strategy` : 'Choose a strategy'}</span>
+                  </span>
+                  <span className="combine-select-change">Change</span>
+                </button>
+                {analysed && result?.items[i] && <ActionBadge action={result.items[i].vote} size="sm" />}
+              </div>
+            );
+          })}
         </div>
         <div className="combine-actions">
           <button
@@ -270,9 +287,6 @@ export default function Combine5() {
             ))}
           </div>
         )}
-        {analysed && result && (
-          <DrawingControls visibility={visibility} onChange={setVisibility} title="Drawing layers · all five strategies" />
-        )}
         {chartData && (
           <DrawingDetails
             structures={chartData.structures}
@@ -293,6 +307,34 @@ export default function Combine5() {
           </div>
         )}
       </Card>
+
+      {analysed && result && (
+        <section
+          id="chart-drawing-controls"
+          className="combine-drawing-section"
+          aria-labelledby="combine-drawing-controls-title"
+          data-testid="chart-drawing-controls-section"
+        >
+          <DrawingControls
+            visibility={visibility}
+            onChange={setVisibility}
+            title="CHART DRAWING CONTROLS"
+            titleId="combine-drawing-controls-title"
+            description="Use these controls to show or hide drawings detected on the chart from the validated candle data. They are not strategy-selection options and do not change the five selected strategies."
+            variant="prominent"
+          />
+        </section>
+      )}
+
+      {pickerSlot !== null && (
+        <CombineStrategyPicker
+          slotIndex={pickerSlot}
+          currentId={picked[pickerSlot]}
+          picked={picked}
+          onSelect={selectFromPicker}
+          onClose={() => setPickerSlot(null)}
+        />
+      )}
 
       {analysed && result && (
         <div data-testid="combined-summary">
