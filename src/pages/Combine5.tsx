@@ -12,6 +12,7 @@ import { DrawingControls, DrawingDetails } from '../components/DrawingControls';
 import OverallPairSignal from '../components/OverallPairSignal';
 import { useOverallPairSignal } from '../hooks/useOverallPairSignal';
 import { buildTradeDecision } from '../engine/tradeDecision';
+import { normalizeFinalDecision, resolveCombinedDecision, resolveStrategyDecision } from '../engine/decision';
 import { ExchangeSelect, TimeframeSelector, SymbolSelect } from '../components/controls';
 import { ActionBadge, Card, DemoFlag, ErrorBox, Spinner } from '../components/ui';
 import {
@@ -44,6 +45,10 @@ function LevelRow({ label, value, digits }: { label: string; value: number | nul
 function IndividualCard({ item, digits }: { item: CombinedItem; digits: number }) {
   const setup = item.run?.setup;
   const lv = item.annotations?.levels;
+  const resolved = resolveStrategyDecision(setup, lv ?? null);
+  const rawVote = normalizeFinalDecision(item.vote);
+  const finalDecision = rawVote === 'WAIT' ? 'WAIT' : resolved.decision;
+  const displayLevels = finalDecision !== 'WAIT' && resolved.decision === finalDecision ? resolved.levels : null;
   return (
     <article className="combo-card" data-testid={`combo-${item.tag.toLowerCase()}`} style={{ borderTopColor: item.color }}>
       <header className="combo-card-head">
@@ -52,7 +57,9 @@ function IndividualCard({ item, digits }: { item: CombinedItem; digits: number }
           <strong>#{item.strategy.number} {item.strategy.name}</strong>
           <span>{item.strategy.category}</span>
         </div>
-        <ActionBadge action={item.vote} size="sm" />
+        <span data-testid={`combo-decision-${item.tag.toLowerCase()}`}>
+          <ActionBadge action={finalDecision} size="sm" />
+        </span>
       </header>
 
       {item.error || !setup ? (
@@ -60,20 +67,32 @@ function IndividualCard({ item, digits }: { item: CombinedItem; digits: number }
       ) : (
         <>
           <p className="combo-condition">{setup.condition}</p>
-          <div className="combo-levels">
-            <LevelRow label="Entry" value={setup.entry} digits={digits} />
-            <LevelRow label="Stop Loss" value={setup.stopLoss} digits={digits} />
-            <LevelRow label="TP1" value={lv?.tp1} digits={digits} />
-            <LevelRow label="TP2" value={lv?.tp2} digits={digits} />
-            <LevelRow label="TP3" value={lv?.tp3} digits={digits} />
-            <LevelRow label="R:R" value={setup.riskReward} digits={2} />
-          </div>
+          {displayLevels ? (
+            <div className="combo-levels">
+              <LevelRow label="Entry" value={displayLevels.entry} digits={digits} />
+              <LevelRow label="Stop Loss" value={displayLevels.stopLoss} digits={digits} />
+              <LevelRow label="TP1" value={displayLevels.tp1} digits={digits} />
+              <LevelRow label="TP2" value={displayLevels.tp2} digits={digits} />
+              <LevelRow label="TP3" value={displayLevels.tp3} digits={digits} />
+              <LevelRow label="R:R" value={displayLevels.riskReward} digits={2} />
+            </div>
+          ) : (
+            <div className="notice notice-tight" data-testid={`combo-wait-${item.tag.toLowerCase()}`}>
+              <span aria-hidden>⏳</span>
+              <span>
+                <strong>{finalDecision}.</strong> {resolved.waitReason}
+              </span>
+            </div>
+          )}
           {setup.reasons.length > 0 && (
-            <ul className="combo-reasons">
-              {setup.reasons.slice(0, 3).map((r, i) => (
-                <li key={i}>{r}</li>
-              ))}
-            </ul>
+            <>
+              <div className="strong small" style={{ marginBottom: 4 }}>Supporting evidence</div>
+              <ul className="combo-reasons">
+                {setup.reasons.slice(0, 3).map((r, i) => (
+                  <li key={i}>{r}</li>
+                ))}
+              </ul>
+            </>
           )}
           <p className="combo-drawings">
             On chart: {item.drawings.structures} structure{item.drawings.structures === 1 ? '' : 's'} ·{' '}
@@ -92,7 +111,7 @@ function IndividualCard({ item, digits }: { item: CombinedItem; digits: number }
 }
 
 export default function Combine5() {
-  const { symbol, setInstrument, exchange, pair, timeframe, setTimeframe, candles, candlesLoading, candlesError, reloadCandles, status } =
+  const { symbol, setInstrument, exchange, pair, timeframe, setTimeframe, candles, candlesLoading, candlesError, reloadCandles, candleSource, candleProvenance } =
     useApp();
   const overallState = useOverallPairSignal();
   const { signal: overallSignal } = overallState;
@@ -105,7 +124,10 @@ export default function Combine5() {
   const digits =
     (pair as unknown as { digits?: number })?.digits ??
     (symbol.includes('JPY') ? 3 : /BTC|ETH|SOL|XRP/.test(symbol) ? 2 : 5);
-  const live = Boolean(status?.liveConnected);
+  const live = candleSource === 'LIVE' && candleProvenance?.isLive === true;
+  const latest = candleProvenance?.latestCandleAt
+    ? new Date(candleProvenance.latestCandleAt).toLocaleString()
+    : 'unavailable';
 
   const strategies = useMemo(
     () => picked.map((id) => getStrategyById(id)).filter((s): s is NonNullable<typeof s> => Boolean(s)),
@@ -142,6 +164,18 @@ export default function Combine5() {
   };
 
   const overallDecision = useMemo(() => (overallSignal ? buildTradeDecision(overallSignal) : null), [overallSignal]);
+  const combinedDecision = useMemo(
+    () =>
+      result
+        ? resolveCombinedDecision(
+            result.overall.action,
+            result.overall,
+            result.overall.riskReward,
+            result.overall.signal && !result.blocked
+          )
+        : null,
+    [result]
+  );
   const chartLevelSets = useMemo<ChartLevelSet[]>(() => {
     const base = chartData?.levelSets ?? [];
     const lv = overallDecision?.levels;
@@ -190,6 +224,13 @@ export default function Combine5() {
           </div>
         </div>
       </Card>
+
+      <div className="source-strip" data-testid="combine-source">
+        <DemoFlag isLive={live} source={live ? 'live' : 'demo'} />
+        <span>
+          {pair.symbol} · {timeframe} · {live ? 'Validated LIVE candles' : 'DEMO candles'} · Latest candle {latest}
+        </span>
+      </div>
 
       <OverallPairSignal compact state={overallState} />
 
@@ -338,36 +379,46 @@ export default function Combine5() {
 
       {analysed && result && (
         <div data-testid="combined-summary">
-          <Card title="Combined overall result" subtitle="One verdict from the five strategies above.">
+          <Card title={`Combined overall result · ${symbol} · ${timeframe}`} subtitle={`One final BUY, SELL or WAIT verdict from the five strategies above · ${live ? 'LIVE' : 'DEMO'} candles`}>
             {result.blocked ? (
               <div className="error-box" role="alert">
-                <span>No combined signal was created. {result.blockReason}</span>
+                <span>WAIT — no combined signal was created. {result.blockReason}</span>
               </div>
             ) : (
               <>
                 <div className="combined-verdict">
-                  <ActionBadge action={result.overall.action} size="lg" />
+                  <span data-testid="combined-final-decision">
+                    <ActionBadge action={combinedDecision?.decision ?? 'WAIT'} size="lg" />
+                  </span>
                   <span className="combined-counts">
                     BUY {result.overall.votes.buy} · SELL {result.overall.votes.sell} · WAIT {result.overall.votes.wait}
                   </span>
-                  {result.overall.signal ? (
+                  {combinedDecision && combinedDecision.decision !== 'WAIT' ? (
                     <span className="pill pill-gold">
                       Confirmed by {Math.max(result.overall.votes.buy, result.overall.votes.sell)} of 5 · confidence{' '}
                       {result.overall.confidence}%
                     </span>
                   ) : (
-                    <span className="pill pill-mute">No majority — no combined trade signal</span>
+                    <span className="pill pill-mute">WAIT — not enough confirmed directional evidence</span>
                   )}
                 </div>
 
-                {result.overall.signal && (
-                  <div className="combo-levels combined-levels">
-                    <LevelRow label="Entry" value={result.overall.entry} digits={digits} />
-                    <LevelRow label="Stop Loss" value={result.overall.stopLoss} digits={digits} />
-                    <LevelRow label="TP1" value={result.overall.tp1} digits={digits} />
-                    <LevelRow label="TP2" value={result.overall.tp2} digits={digits} />
-                    <LevelRow label="TP3" value={result.overall.tp3} digits={digits} />
-                    <LevelRow label="R:R" value={result.overall.riskReward} digits={2} />
+                {combinedDecision && combinedDecision.decision !== 'WAIT' && combinedDecision.levels ? (
+                  <div className="combo-levels combined-levels" data-testid="combined-levels">
+                    <LevelRow label="Entry" value={combinedDecision.levels.entry} digits={digits} />
+                    <LevelRow label="Stop Loss" value={combinedDecision.levels.stopLoss} digits={digits} />
+                    <LevelRow label="TP1" value={combinedDecision.levels.tp1} digits={digits} />
+                    <LevelRow label="TP2" value={combinedDecision.levels.tp2} digits={digits} />
+                    <LevelRow label="TP3" value={combinedDecision.levels.tp3} digits={digits} />
+                    <LevelRow label="R:R" value={combinedDecision.levels.riskReward} digits={2} />
+                  </div>
+                ) : (
+                  <div className="notice notice-tight" data-testid="combined-wait">
+                    <span aria-hidden>⏳</span>
+                    <span>
+                      <strong>WAIT.</strong>{' '}
+                      {result.confirmations[0] ?? 'The five strategies do not yet provide enough confirmed directional agreement. No Entry, Stop Loss or Take Profit levels are shown.'}
+                    </span>
                   </div>
                 )}
 
@@ -408,7 +459,7 @@ export default function Combine5() {
       )}
 
       {analysed && result && (
-        <Card title="Individual results" subtitle="Each strategy's own calculation, entry, stop loss, targets and reasons.">
+        <Card title="Individual results" subtitle="Each strategy's own calculation, final BUY/SELL/WAIT decision, levels only when confirmed, and reasons.">
           <div className="combo-grid">
             {result.items.map((item) => (
               <IndividualCard key={item.tag} item={item} digits={digits} />

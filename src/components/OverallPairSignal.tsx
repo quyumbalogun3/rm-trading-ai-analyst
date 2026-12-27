@@ -38,7 +38,7 @@ function StrategyRows({ items }: { items: OverallStrategyResult[] }) {
   );
 }
 
-export function OverallPairSignalPanel({ compact = false, state }: { compact?: boolean; state: SignalState }) {
+export function OverallPairSignalPanel({ compact = false, state, expandAll = false }: { compact?: boolean; state: SignalState; expandAll?: boolean }) {
   const { pair } = useApp();
   const { signal, loading, error, reload } = state;
   const digits = pair.digits;
@@ -200,7 +200,9 @@ export function OverallPairSignalPanel({ compact = false, state }: { compact?: b
 
             <div className="ops-verdict">
               <div className="ops-verdict-left">
-                <ActionBadge action={signal.signal} size="lg" />
+                <span data-testid="overall-final-decision">
+                  <ActionBadge action={decision?.action ?? 'WAIT'} size="lg" />
+                </span>
                 <div>
                   <div className="ops-verdict-label">RM OVERALL PAIR SIGNAL · {signal.timeframe}</div>
                   <div className="small mute">
@@ -251,33 +253,33 @@ export function OverallPairSignalPanel({ compact = false, state }: { compact?: b
               </div>
             )}
 
-            {signal.actionable && signal.levels ? (
+            {decision && (decision.action === 'BUY' || decision.action === 'SELL') && decision.levels ? (
               <div className="ops-levels" data-testid="overall-signal-levels">
-                <h4 className="ops-section-title">Consensus trade levels on the chart</h4>
+                <h4 className="ops-section-title">Consensus trade levels on the chart · {decision.action}</h4>
                 <div className="trade-grid">
                   <div className="trade-cell tone-gold">
                     <span>Entry</span>
-                    <b>{fmt(signal.levels.entry, digits)}</b>
+                    <b>{fmt(decision.levels.entry, digits)}</b>
                   </div>
                   <div className="trade-cell tone-bad">
                     <span>Stop Loss</span>
-                    <b>{fmt(signal.levels.stopLoss, digits)}</b>
+                    <b>{fmt(decision.levels.stopLoss, digits)}</b>
                   </div>
                   <div className="trade-cell tone-good">
                     <span>TP1</span>
-                    <b>{fmt(signal.levels.tp1, digits)}</b>
+                    <b>{fmt(decision.levels.tp1, digits)}</b>
                   </div>
                   <div className="trade-cell tone-good">
                     <span>TP2</span>
-                    <b>{fmt(signal.levels.tp2, digits)}</b>
+                    <b>{fmt(decision.levels.tp2, digits)}</b>
                   </div>
                   <div className="trade-cell tone-good">
                     <span>TP3</span>
-                    <b>{fmt(signal.levels.tp3, digits)}</b>
+                    <b>{fmt(decision.levels.tp3, digits)}</b>
                   </div>
                   <div className="trade-cell tone-blue">
                     <span>Risk : Reward</span>
-                    <b>{signal.levels.riskReward.toFixed(2)} R</b>
+                    <b>{decision.levels.riskReward.toFixed(2)} R</b>
                   </div>
                 </div>
                 <p className="small mute ops-level-note">
@@ -287,21 +289,14 @@ export function OverallPairSignalPanel({ compact = false, state }: { compact?: b
                   supporting setups contribute; no levels are invented.
                 </p>
               </div>
-            ) : signal.actionable ? (
-              <div className="notice notice-tight">
-                <span aria-hidden>⏳</span>
-                <span>
-                  <strong>{signal.signal}</strong> is supported by the strategy and timeframe analysis, but no chart
-                  entry/SL/TP lines are drawn because fewer than two coherent supporting setups provided valid levels.
-                </span>
-              </div>
             ) : (
               <div className="notice notice-tight" data-testid="overall-signal-wait">
                 <span aria-hidden>⏳</span>
                 <span>
-                  <strong>{signal.signal}.</strong>{' '}
-                  {signal.blockReason ??
-                    'The combined weighted evidence does not meet the directional entry threshold. No trade levels are plotted.'}
+                  <strong>{decision?.action ?? 'WAIT'}.</strong>{' '}
+                  {decision?.blockReason ??
+                    signal.blockReason ??
+                    'The combined weighted evidence does not confirm a BUY or SELL. No Entry, Stop Loss or Take Profit levels are invented.'}
                 </span>
               </div>
             )}
@@ -408,7 +403,7 @@ export function OverallPairSignalPanel({ compact = false, state }: { compact?: b
               </div>
             </div>
 
-            <details className="ops-details" data-testid="overall-all-strategies">
+            <details className="ops-details" data-testid="overall-all-strategies" open={expandAll || undefined}>
               <summary>
                 All {signal.strategies.length} strategy results (independent calculations)
               </summary>
@@ -441,7 +436,7 @@ export function OverallPairSignalPanel({ compact = false, state }: { compact?: b
   );
 }
 
-export default function OverallPairSignal({ compact = false, state }: { compact?: boolean; state?: SignalState }) {
+export default function OverallPairSignal({ compact = false, state, expandAll = false }: { compact?: boolean; state?: SignalState; expandAll?: boolean }) {
   const fallback = useOverallPairSignal();
-  return <OverallPairSignalPanel compact={compact} state={state ?? fallback} />;
+  return <OverallPairSignalPanel compact={compact} state={state ?? fallback} expandAll={expandAll} />;
 }

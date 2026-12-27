@@ -5,6 +5,7 @@ import LiveChart from './pages/LiveChart';
 import Strategies from './pages/Strategies';
 import StrategyDetail from './pages/StrategyDetail';
 import Combine5 from './pages/Combine5';
+import Overall from './pages/Overall';
 import TopDown from './pages/TopDown';
 import AnalyseAll from './pages/AnalyseAll';
 import Compare from './pages/Compare';
@@ -30,6 +31,7 @@ export default function App() {
         <Route path="/strategies" element={<Strategies />} />
         <Route path="/strategies/:id" element={<StrategyDetail />} />
         <Route path="/combine" element={<Combine5 />} />
+        <Route path="/overall" element={<Overall />} />
         <Route path="/strategies/combine" element={<Combine5 />} />
         <Route path="/top-down" element={<TopDown />} />
         <Route path="/analyse-all" element={<AnalyseAll />} />

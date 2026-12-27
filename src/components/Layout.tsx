@@ -25,6 +25,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
     items: [
       { to: '/', label: 'Home', icon: I('M3 12l9-8 9 8M5 10v10h14V10'), end: true },
       { to: '/strategies', label: 'Strategies', icon: I('M4 5h16v4H4zM4 11h16v4H4zM4 17h16v2H4z') },
+      { to: '/overall', label: 'Overall Pair Signal', icon: I('M4 19V5m0 14h16M8 15l3-4 3 2 4-6') },
       { to: '/combine', label: 'Combine 5 Strategies', icon: I('M4 6h4v12H4zM10 6h4v12h-4zM16 6h4v12h-4z') },
       { to: '/chart', label: 'Chart', icon: I('M4 18l4-6 4 3 8-10M4 6v12h16') },
       { to: '/alerts', label: 'Alerts', icon: I('M18 16V11a6 6 0 10-12 0v5l-2 3h16zM10 22h4') },
@@ -35,6 +36,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
     section: 'More analysis',
     items: [
       { to: '/combine', label: 'Combine 5 Strategies', icon: I('M4 6h4v12H4zM10 6h4v12h-4zM16 6h4v12h-4z') },
+      { to: '/overall', label: 'Overall Pair Signal', icon: I('M4 19V5m0 14h16M8 15l3-4 3 2 4-6') },
       { to: '/top-down', label: 'Top-Down Analysis', icon: I('M12 3v18M5 7l7-4 7 4M5 7l7 4 7-4M5 17l7 4 7-4') },
       { to: '/analyse-all', label: 'Analyse All', icon: I('M4 19V5m0 14h16M8 15l3-4 3 2 4-6') },
       { to: '/compare', label: 'Compare Strategies', icon: I('M8 4v16M16 4v16M4 9h8M12 15h8') },
