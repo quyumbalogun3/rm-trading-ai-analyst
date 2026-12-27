@@ -21,7 +21,13 @@ import type {
   Zone,
 } from './types';
 import { runStrategy, type StrategyRun } from './analysis';
-import { buildStrategyAnnotations, type StrategyAnnotations } from './annotations';
+import {
+  allDrawingsVisible,
+  buildStrategyAnnotations,
+  isStructureVisible,
+  type DrawingVisibility,
+  type StrategyAnnotations,
+} from './annotations';
 // Timeframe lengths in minutes (mirrors shared/timeframes.js without pulling JS into the engine).
 const TF_MINUTES: Record<TimeframeId, number> = { M1: 1, M5: 5, M15: 15, M30: 30, H1: 60, H4: 240, D1: 1440, W1: 10080 };
 
@@ -42,6 +48,8 @@ const STALE_AFTER_INTERVALS = 3;
 
 export interface CombineOptions {
   timeframe: TimeframeId;
+  /** Selected instrument, recorded for provenance/debugging. */
+  symbol?: string;
   /** Explicit stale flag from the data provider, if available. */
   stale?: boolean;
   /** Injectable clock for deterministic tests. */
@@ -210,6 +218,7 @@ function buildChartData(items: CombinedItem[]): CombinedChartData {
       markers.push({
         ...mk,
         color: item.color,
+        tag: item.tag,
         label: `${item.tag} ${mk.type === 'buy' ? 'BUY' : 'SELL'}`,
       });
     }
@@ -218,6 +227,37 @@ function buildChartData(items: CombinedItem[]): CombinedChartData {
   // Keep the most recent structures first so the visible window is informative.
   structures.sort((a, b) => b.endIndex - a.endIndex);
   return { levelSets, markers, structures: structures.slice(0, 16), zones };
+}
+
+function slotFromLabel(label?: string, id?: string): string | undefined {
+  const fromLabel = /^(S[1-5])\b/.exec(label ?? '');
+  if (fromLabel) return fromLabel[1];
+  const fromId = /^(S[1-5])-/.exec(id ?? '');
+  return fromId ? fromId[1] : undefined;
+}
+
+/**
+ * Apply the chart's drawing-type ON/OFF controls and the per-slot S1-S5
+ * visibility switches to already-analysed Combine 5 drawings. Filtering only
+ * hides drawings; it never adds or rewrites any analysis result.
+ */
+export function filterCombinedChartData(
+  chart: CombinedChartData,
+  visibility?: Partial<DrawingVisibility>,
+  slotVisibility?: Record<string, boolean>
+): CombinedChartData {
+  const v: DrawingVisibility = { ...allDrawingsVisible(), ...(visibility ?? {}) };
+  const slotOn = (tag?: string) => !tag || slotVisibility?.[tag] !== false;
+  return {
+    levelSets: v.levels ? chart.levelSets.filter((ls) => slotOn(ls.tag)) : [],
+    markers: v.levels
+      ? chart.markers.filter((m) => slotOn(m.tag ?? slotFromLabel(m.label)))
+      : [],
+    structures: chart.structures.filter(
+      (s) => slotOn(s.tag ?? slotFromLabel(s.label, s.id)) && isStructureVisible(s, v)
+    ),
+    zones: v.sr ? chart.zones.filter((z) => slotOn(z.tag ?? slotFromLabel(z.label))) : [],
+  };
 }
 
 function emptyVotes() {
@@ -262,7 +302,9 @@ export function analyzeFiveStrategies(
         item.error = `Needs at least ${run.warmup + 1} candles; ${candles.length} available.`;
         continue;
       }
-      const annotations = buildStrategyAnnotations(item.strategy, candles, run);
+      const annotations = buildStrategyAnnotations(item.strategy, candles, run, {
+        timeframe: options.timeframe,
+      });
       item.run = run;
       item.annotations = annotations;
       item.vote = voteOf(run);
