@@ -214,7 +214,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                   >
                     <strong>{p.symbol}</strong>
                     <span>{p.name} · {p.category}</span>
-                    <em className={""}>ACTIVE</em>
+                    <em className="">ACTIVE</em>
                   </button>
                 ))}
               </div>
