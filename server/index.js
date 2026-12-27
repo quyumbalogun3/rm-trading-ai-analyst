@@ -1,19 +1,29 @@
 // RM Trading AI Analyst - API + static server.
-// Serves the built React client from dist/ and a small market-data API.
+// Serves the built React client from dist/ and the three-market market-data API.
 // This server NEVER executes trades and never places real orders.
-// Live market data is NOT connected by default: every candle response is
-// flagged { source: 'DEMO', isLive: false } until a real provider adapter is
-// implemented and credentials are provided.
+//
+// Active markets are restricted to EUR/USD, GBP/USD and XAU/USD (Gold).
+// Candles/quotes are requested server-side from Twelve Data using the secret
+// TWELVE_DATA_API_KEY environment variable. Only validated, fresh responses are
+// returned as LIVE; every failure falls back to clearly labelled DEMO data.
 
 import express from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { generateDemoCandles, summarizeDemoQuote, hashString } from './demoMarket.js';
+import { generateDemoCandles, summarizeDemoQuote } from './demoMarket.js';
 import { PAIRS, getPair } from '../shared/pairs.js';
-import { TIMEFRAME_IDS, getTimeframe } from '../shared/timeframes.js';
+import { TIMEFRAME_IDS } from '../shared/timeframes.js';
 import { providerStatus, liveDataNotice } from './providers.js';
-import { getCatalog, getCatalogSync, resolveInstrument, catalogMeta, resolveExchangeForInstrument } from './instruments.js';
+import { twelveDataClient } from './twelveData.js';
+import {
+  ACTIVE_MARKETS,
+  ACTIVE_SYMBOLS,
+  activeCategoriesFrom,
+  getActiveMarket,
+  isActiveSymbol,
+  normalizeSymbol,
+} from '../shared/activeMarkets.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -27,110 +37,197 @@ const HOST = '0.0.0.0';
 app.disable('x-powered-by');
 app.use(express.json({ limit: '100kb' }));
 
+// ------------------------------- Active catalogue ---------------------------
+
+function activeInstrumentRecord(market) {
+  const pair = getPair(market.symbol);
+  const demoBase = Number.isFinite(pair?.demoBase) ? pair.demoBase : null;
+  return {
+    symbol: market.symbol,
+    base: pair?.base || market.symbol.split('/')[0],
+    quote: pair?.quote || market.symbol.split('/')[1],
+    name: market.name,
+    market: 'forex',
+    group: market.category,
+    category: market.category,
+    digits: pair?.digits ?? (market.symbol === 'XAU/USD' ? 2 : 5),
+    pipSize: pair?.pipSize ?? (market.symbol === 'XAU/USD' ? 0.01 : 0.0001),
+    demoBase,
+    referencePrice: demoBase,
+    referenceSource: 'demo-reference',
+    exchanges: [],
+    exchangeListings: [],
+    primaryExchange: null,
+    liquidity: pair?.liquidity || 'high',
+    liquidityBasis: 'active-market-static-guidance',
+    vol24hUsd: null,
+    dataStatus: 'demo-analysis',
+    liveDataAvailable: twelveDataClient.configured(),
+    dataWarning: null,
+    sources: ['active-markets', 'static-catalog'],
+    listedAt: null,
+    rank: null,
+  };
+}
+
+function activeInstruments() {
+  return ACTIVE_MARKETS.map(activeInstrumentRecord);
+}
+
+function activePairs() {
+  return ACTIVE_MARKETS.map((market) => {
+    const pair = getPair(market.symbol);
+    return {
+      ...(pair || {}),
+      symbol: market.symbol,
+      base: pair?.base || market.symbol.split('/')[0],
+      quote: pair?.quote || market.symbol.split('/')[1],
+      name: market.name,
+      displayName: market.displayName,
+      shortName: market.shortName,
+      group: market.category,
+      category: market.category,
+      categoryLabel: market.categoryLabel,
+      market: 'forex',
+      providerSymbol: market.twelveDataSymbol,
+    };
+  });
+}
+
+function marketNotActiveResponse(res, symbol) {
+  return res.status(400).json({
+    error: 'market_not_active',
+    message: `${symbol || '(empty)'} is not an active market. Only EUR/USD, GBP/USD and XAU/USD (Gold) are supported.`,
+    activeMarkets: ACTIVE_SYMBOLS,
+  });
+}
+
+function fallbackNote(liveResult) {
+  const code = liveResult?.error || 'live_data_unavailable';
+  const reason = liveResult?.message || 'Twelve Data did not return validated candles.';
+  return `${reason} Showing clearly labelled DEMO data instead (${code}).`;
+}
+
 // ------------------------------- API ---------------------------------------
 
 app.get('/api/health', (_req, res) => {
+  const td = twelveDataClient.status();
   res.json({
     ok: true,
     service: 'rm-trading-ai-analyst',
     time: new Date().toISOString(),
-    dataMode: 'demo',
+    dataMode: td.connected ? 'live_or_fallback' : 'demo',
+    activeMarkets: ACTIVE_SYMBOLS,
     tradingExecution: false,
   });
 });
 
 app.get('/api/market/status', (_req, res) => {
+  const td = twelveDataClient.status();
+  const liveConnected = Boolean(td.connected);
   res.json({
-    mode: 'demo',
-    liveConnected: false,
+    mode: liveConnected ? 'live' : 'demo',
+    liveConnected,
     tradingExecutionEnabled: false,
+    activeMarkets: ACTIVE_MARKETS.map((m) => ({ symbol: m.symbol, name: m.name, category: m.categoryLabel })),
     notice: liveDataNotice,
     providers: providerStatus(),
     checkedAt: new Date().toISOString(),
   });
 });
 
-// Searchable instrument catalogue. Combines the built-in static catalogue with
-// live discovery from connected public exchange endpoints (Kraken/OKX/CoinGecko
-// names). It never invents symbols or prices; instruments with no usable
-// reference price are flagged dataStatus='unavailable'.
-app.get('/api/instruments', async (req, res, next) => {
-  try {
-    const refresh = String(req.query.refresh || '') === '1';
-    const catalog = await getCatalog({ force: refresh });
-    res.set('Cache-Control', 'no-store');
-    return res.json({
-      ...catalogMeta(catalog),
-      liveDataConnected: false,
-      categories: catalog.categories,
-      instruments: catalog.instruments,
-    });
-  } catch (err) {
-    return next(err);
-  }
+app.get('/api/instruments', (req, res) => {
+  const q = String(req.query.query || '').trim().toLowerCase();
+  const instruments = activeInstruments().filter(
+    (i) =>
+      !q ||
+      i.symbol.toLowerCase().includes(q) ||
+      i.name.toLowerCase().includes(q) ||
+      i.base.toLowerCase().includes(q) ||
+      i.quote.toLowerCase().includes(q)
+  );
+  res.set('Cache-Control', 'no-store');
+  res.json({
+    source: 'active-markets',
+    generatedAt: new Date().toISOString(),
+    liveDataConnected: twelveDataClient.status().connected,
+    staticCount: instruments.length,
+    dynamicCount: 0,
+    total: instruments.length,
+    categories: activeCategoriesFrom(instruments),
+    exchanges: [],
+    providers: providerStatus(),
+    instruments,
+  });
 });
 
 app.get('/api/pairs', (req, res) => {
   const q = String(req.query.query || '').trim().toLowerCase();
-  const list = q
-    ? PAIRS.filter(
-        (p) =>
-          p.symbol.toLowerCase().includes(q) ||
-          p.name.toLowerCase().includes(q) ||
-          p.base.toLowerCase().includes(q) ||
-          p.quote.toLowerCase().includes(q)
-      )
-    : PAIRS;
-  res.json({ source: 'static-instrument-list', count: list.length, pairs: list });
+  const list = activePairs().filter(
+    (p) =>
+      !q ||
+      p.symbol.toLowerCase().includes(q) ||
+      String(p.name || '').toLowerCase().includes(q) ||
+      p.base.toLowerCase().includes(q) ||
+      p.quote.toLowerCase().includes(q)
+  );
+  res.json({ source: 'active-markets', count: list.length, pairs: list, activeMarkets: ACTIVE_SYMBOLS });
 });
 
 // Candles endpoint. `/api/market/candles` is the canonical path; `/api/candles`
 // is kept as a backward-compatible alias. Accepts `limit` (canonical) or
-// `count` (alias), clamped to 60..1200. Responses are always DEMO data unless a
-// live provider adapter is implemented ({ source: 'DEMO', isLive: false }).
+// `count` (alias), clamped to 60..1200. Only validated fresh provider candles
+// are labelled LIVE; all other outcomes return clearly labelled DEMO candles.
 async function candlesHandler(req, res, next) {
-  const symbol = String(req.query.symbol || '').toUpperCase().trim();
+  const symbol = normalizeSymbol(req.query.symbol);
   const timeframe = String(req.query.timeframe || 'H1').toUpperCase().trim();
-  const exchangeRaw = String(req.query.exchange || '').trim();
   const rawCount = Number(req.query.limit || req.query.count || 420);
   const count = Number.isFinite(rawCount) ? Math.max(60, Math.min(1200, Math.floor(rawCount))) : 420;
 
   if (!TIMEFRAME_IDS.includes(timeframe)) {
     return res.status(400).json({ error: 'unknown_timeframe', message: `Timeframe must be one of ${TIMEFRAME_IDS.join(', ')}.` });
   }
+  if (!isActiveSymbol(symbol)) return marketNotActiveResponse(res, symbol);
+
   try {
-    const instrument = await resolveInstrument(symbol);
-    if (!instrument) {
-      return res.status(400).json({ error: 'unknown_symbol', message: `Symbol ${symbol || '(empty)'} is not in the instrument catalogue.` });
-    }
-    const exchangeCheck = resolveExchangeForInstrument(instrument, exchangeRaw);
-    if (!exchangeCheck.valid) {
-      return res.status(400).json({
-        error: 'unknown_exchange',
-        message: `${exchangeRaw.toUpperCase()} does not list ${instrument.symbol}. Available exchanges: ${exchangeCheck.available.join(', ')}.`,
-        exchanges: exchangeCheck.available,
-      });
-    }
-    const exchange = exchangeCheck.exchange;
-    if (instrument.dataStatus === 'unavailable' || !Number.isFinite(instrument.demoBase) || instrument.demoBase <= 0) {
-      return res.status(409).json({
-        error: 'instrument_data_unavailable',
-        message: `${instrument.symbol} has no reference price yet, so no analysis or DEMO candles can be produced. ${instrument.dataWarning || 'Wait for a listing with a reference price or choose another instrument.'}`,
-        symbol: instrument.symbol,
-        exchange,
-        source: 'unavailable',
-        isLive: false,
-        dataStatus: 'unavailable',
-      });
-    }
+    const market = getActiveMarket(symbol);
+    const instrument = activeInstrumentRecord(market);
+    const live = await twelveDataClient.getCandles(symbol, timeframe, count);
+
     res.set('Cache-Control', 'no-store');
-    const payload = generateDemoCandles(symbol, timeframe, count, { instrument, exchange });
+    if (live.ok) {
+      return res.json({
+        symbol,
+        timeframe,
+        source: 'LIVE',
+        isLive: true,
+        provider: live.provider,
+        generatedAt: live.fetchedAt,
+        fetchedAt: live.fetchedAt,
+        latestCandleAt: live.latestCandleAt,
+        note: 'Validated LIVE candles retrieved server-side from Twelve Data.',
+        candles: live.candles,
+        exchange: null,
+        dataStatus: 'live',
+        liquidity: instrument.liquidity,
+        dataWarning: null,
+        fallback: false,
+      });
+    }
+
+    const note = fallbackNote(live);
+    const payload = generateDemoCandles(symbol, timeframe, count, { instrument, exchange: null });
     return res.json({
       ...payload,
-      exchange,
-      dataStatus: instrument.dataStatus,
+      source: 'DEMO',
+      isLive: false,
+      fallback: true,
+      liveErrorCode: live.error || 'live_data_unavailable',
+      note,
+      exchange: null,
+      dataStatus: 'demo-analysis',
       liquidity: instrument.liquidity,
-      dataWarning: instrument.dataWarning,
+      dataWarning: note,
     });
   } catch (err) {
     return next(err);
@@ -141,56 +238,89 @@ app.get('/api/market/candles', candlesHandler);
 app.get('/api/candles', candlesHandler);
 
 app.get('/api/quote', async (req, res, next) => {
-  const symbol = String(req.query.symbol || '').toUpperCase().trim();
-  const exchangeRaw = String(req.query.exchange || '').trim();
+  const symbol = normalizeSymbol(req.query.symbol);
+  if (!isActiveSymbol(symbol)) return marketNotActiveResponse(res, symbol);
+
   try {
-    const instrument = await resolveInstrument(symbol);
-    if (!instrument) {
-      return res.status(400).json({ error: 'unknown_symbol', message: `Symbol ${symbol || '(empty)'} is not in the instrument catalogue.` });
-    }
-    const exchangeCheck = resolveExchangeForInstrument(instrument, exchangeRaw);
-    if (!exchangeCheck.valid) {
-      return res.status(400).json({
-        error: 'unknown_exchange',
-        message: `${exchangeRaw.toUpperCase()} does not list ${instrument.symbol}. Available exchanges: ${exchangeCheck.available.join(', ')}.`,
-        exchanges: exchangeCheck.available,
+    const market = getActiveMarket(symbol);
+    const instrument = activeInstrumentRecord(market);
+    const live = await twelveDataClient.getQuote(symbol);
+
+    res.set('Cache-Control', 'no-store');
+    if (live.ok) {
+      return res.json({
+        symbol,
+        source: 'LIVE',
+        isLive: true,
+        provider: live.provider,
+        generatedAt: live.generatedAt,
+        last: live.last,
+        open: live.open,
+        high: live.high,
+        low: live.low,
+        change: live.change,
+        changePct: live.changePct,
+        exchange: null,
+        dataStatus: 'live',
+        dataWarning: null,
+        fallback: false,
       });
     }
-    const exchange = exchangeCheck.exchange;
-    if (instrument.dataStatus === 'unavailable' || !Number.isFinite(instrument.demoBase) || instrument.demoBase <= 0) {
-      return res.status(409).json({
-        error: 'instrument_data_unavailable',
-        message: `${instrument.symbol} has no reference price yet, so no quote is available. ${instrument.dataWarning || ''}`.trim(),
-        symbol: instrument.symbol,
-        exchange,
-        source: 'unavailable',
-        isLive: false,
-        dataStatus: 'unavailable',
-      });
-    }
-    const payload = summarizeDemoQuote(symbol, exchange, instrument);
-    return res.json({ ...payload, exchange, dataStatus: instrument.dataStatus, dataWarning: instrument.dataWarning });
+
+    const note = fallbackNote(live);
+    const payload = summarizeDemoQuote(symbol, null, instrument);
+    return res.json({
+      ...payload,
+      source: 'DEMO',
+      isLive: false,
+      fallback: true,
+      liveErrorCode: live.error || 'live_data_unavailable',
+      note,
+      exchange: null,
+      dataStatus: 'demo-analysis',
+      dataWarning: note,
+    });
   } catch (err) {
     return next(err);
   }
 });
 
-// Optional forward-compatible hooks for live integration. When live providers are
-// not connected these return 503 with an explicit message - never fake live data.
+// Explicit live-only hook. Returns validated LIVE candles or 503 — it never
+// substitutes DEMO data on this endpoint.
 app.get('/api/live/candles', async (req, res, next) => {
-  const symbol = String(req.query.symbol || '').toUpperCase().trim();
+  const symbol = normalizeSymbol(req.query.symbol);
   const timeframe = String(req.query.timeframe || 'H1').toUpperCase().trim();
+  const rawCount = Number(req.query.limit || req.query.count || 420);
+  const count = Number.isFinite(rawCount) ? Math.max(60, Math.min(1200, Math.floor(rawCount))) : 420;
+  if (!TIMEFRAME_IDS.includes(timeframe)) {
+    return res.status(400).json({ error: 'unknown_timeframe', message: `Timeframe must be one of ${TIMEFRAME_IDS.join(', ')}.` });
+  }
+  if (!isActiveSymbol(symbol)) return marketNotActiveResponse(res, symbol);
   try {
-    const instrument = await resolveInstrument(symbol);
-    if (!instrument || !getTimeframe(timeframe)) {
-      return res.status(400).json({ error: 'invalid_request' });
+    const live = await twelveDataClient.getCandles(symbol, timeframe, count);
+    res.set('Cache-Control', 'no-store');
+    if (!live.ok) {
+      return res.status(503).json({
+        error: live.error || 'live_data_unavailable',
+        message: live.message || liveDataNotice,
+        requested: { symbol, timeframe },
+        source: 'unavailable',
+        isLive: false,
+      });
     }
-    return res.status(503).json({
-      error: 'live_data_not_connected',
-      message: liveDataNotice,
-      requested: { symbol, timeframe, exchange: String(req.query.exchange || '').toUpperCase().trim() || null },
-      source: 'unavailable',
-      isLive: false,
+    return res.json({
+      symbol,
+      timeframe,
+      source: 'LIVE',
+      isLive: true,
+      provider: live.provider,
+      generatedAt: live.fetchedAt,
+      latestCandleAt: live.latestCandleAt,
+      note: 'Validated LIVE candles retrieved server-side from Twelve Data.',
+      candles: live.candles,
+      exchange: null,
+      dataStatus: 'live',
+      dataWarning: null,
     });
   } catch (err) {
     return next(err);
