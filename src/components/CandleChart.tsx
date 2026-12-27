@@ -480,10 +480,16 @@ export default function CandleChart({
       ctx.strokeRect(x1 + 0.5, yTop + 0.5, Math.max(1, x2 - x1 - 1), Math.max(1, yBot - yTop - 1));
       ctx.setLineDash([]);
       if (x2 - x1 > 38) {
-        const tw = ctx.measureText(s.label).width;
-        const ly = placeLabel(x1 + 4, yTop + 8, tw, 13);
+        const tf = s.timeframe ? ` ${s.timeframe}` : '';
+        const midPrice = ((s.high + s.low) / 2).toFixed(Math.max(2, Math.min(digits, 5)));
+        const isZone = s.kind === 'fvg' || s.kind === 'supply' || s.kind === 'demand' || s.kind === 'order_block';
+        const label = isZone ? `${s.label}${tf} ${midPrice}` : `${s.label}${tf}`;
+        const tw = ctx.measureText(label).width;
+        const ly = placeLabel(x1 + 4, yTop + 8, tw + 6, 13);
+        ctx.fillStyle = 'rgba(6, 14, 27, 0.78)';
+        ctx.fillRect(x1 + 3, ly - 7, tw + 6, 13);
         ctx.fillStyle = col.text;
-        ctx.fillText(s.label, x1 + 4, ly);
+        ctx.fillText(label, x1 + 6, ly);
       }
     }
     ctx.restore();

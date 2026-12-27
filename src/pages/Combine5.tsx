@@ -7,6 +7,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import CandleChart, { type ChartLevelSet } from '../components/CandleChart';
+import { DrawingControls, DrawingDetails } from '../components/DrawingControls';
 import OverallPairSignal from '../components/OverallPairSignal';
 import { useOverallPairSignal } from '../hooks/useOverallPairSignal';
 import { buildTradeDecision } from '../engine/tradeDecision';
@@ -14,12 +15,14 @@ import { ExchangeSelect, TimeframeSelector, SymbolSelect } from '../components/c
 import { ActionBadge, Card, DemoFlag, ErrorBox, Spinner } from '../components/ui';
 import {
   analyzeFiveStrategies,
+  filterCombinedChartData,
   STRATEGY_COLORS,
   STRATEGY_TAGS,
   type CombinedItem,
   type CombinedResult,
 } from '../engine/combine';
 import { STRATEGIES, getStrategyById } from '../engine/strategies/registry';
+import { allDrawingsVisible, type DrawingVisibility } from '../engine/annotations';
 import { useApp } from '../state/AppContext';
 
 const FIRST_FIVE = STRATEGIES.slice(0, 5).map((s) => s.id);
@@ -94,6 +97,8 @@ export default function Combine5() {
   const { signal: overallSignal } = overallState;
   const [picked, setPicked] = useState<string[]>(FIRST_FIVE);
   const [analysed, setAnalysed] = useState(false);
+  const [visibility, setVisibility] = useState<DrawingVisibility>(allDrawingsVisible);
+  const [slotVisible, setSlotVisible] = useState<Record<string, boolean>>({ S1: true, S2: true, S3: true, S4: true, S5: true });
 
   const digits =
     (pair as unknown as { digits?: number })?.digits ??
@@ -122,7 +127,10 @@ export default function Combine5() {
     });
   };
 
-  const chartData = result?.chart;
+  const chartData = useMemo(
+    () => (result?.chart ? filterCombinedChartData(result.chart, visibility, slotVisible) : undefined),
+    [result, visibility, slotVisible]
+  );
 
   const overallDecision = useMemo(() => (overallSignal ? buildTradeDecision(overallSignal) : null), [overallSignal]);
   const chartLevelSets = useMemo<ChartLevelSet[]>(() => {
@@ -244,6 +252,36 @@ export default function Combine5() {
             timeframe={timeframe}
           />
         </div>
+        {analysed && result && (
+          <div className="drawing-slot-controls" role="group" aria-label="Show or hide each combined strategy">
+            {result.items.map((it) => (
+              <button
+                key={it.tag}
+                type="button"
+                className={`slot-toggle ${slotVisible[it.tag] ? 'on' : 'off'}`}
+                style={{ borderColor: `${it.color}88` }}
+                aria-pressed={slotVisible[it.tag]}
+                onClick={() => setSlotVisible((v) => ({ ...v, [it.tag]: !v[it.tag] }))}
+              >
+                <i style={{ background: it.color }} />
+                {it.tag} {it.strategy.shortName}
+                <span>{slotVisible[it.tag] ? 'ON' : 'OFF'}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {analysed && result && (
+          <DrawingControls visibility={visibility} onChange={setVisibility} title="Drawing layers · all five strategies" />
+        )}
+        {chartData && (
+          <DrawingDetails
+            structures={chartData.structures}
+            zones={chartData.zones}
+            digits={digits}
+            title="Five-strategy drawings"
+            slotStrategy={(tag) => result?.items.find((it) => it.tag === tag)?.strategy.name}
+          />
+        )}
         {result && !result.blocked && (
           <div className="chart-legend combine-legend" aria-label="Strategy colour legend">
             {result.items.map((it) => (
