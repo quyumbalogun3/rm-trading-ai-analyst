@@ -10,6 +10,7 @@ import { ExchangeSelect, SymbolSelect } from '../components/controls';
 import { useApp } from '../state/AppContext';
 import { loadCandles } from '../api/marketCache';
 import { buildTopDown, analyzeTimeframe, type TimeframeAnalysis } from '../engine/topdown';
+import OverallPairSignal from '../components/OverallPairSignal';
 import { TIMEFRAMES } from '../../shared/timeframes.js';
 import type { TimeframeId, Candle } from '../engine/types';
 
@@ -19,6 +20,7 @@ const TF_NAME: Record<string, string> = Object.fromEntries(TIMEFRAMES.map((t: { 
 export default function TopDown() {
   const { symbol, setInstrument, exchange, pair, timeframe, setTimeframe, status } = useApp();
   const [byTf, setByTf] = useState<Partial<Record<TimeframeId, Candle[]>>>({});
+  const [prov, setProv] = useState<Partial<Record<TimeframeId, { source?: string; isLive?: boolean; latestCandleAt?: string | null; provider?: string | null }>>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<TimeframeId | null>(timeframe);
@@ -28,12 +30,14 @@ export default function TopDown() {
     let alive = true;
     setLoading(true);
     setError(null);
-    Promise.all(ORDER.map((tf) => loadCandles(symbol, tf, 320).then((p) => [tf, p.candles] as const)))
+    Promise.all(ORDER.map((tf) => loadCandles(symbol, tf, 320).then((p) => [tf, p] as const)))
       .then((entries) => {
         if (!alive) return;
         const map: Partial<Record<TimeframeId, Candle[]>> = {};
-        for (const [tf, candles] of entries) map[tf] = candles;
+        const pmap: Partial<Record<TimeframeId, { source?: string; isLive?: boolean; latestCandleAt?: string | null; provider?: string | null }>> = {};
+        for (const [tf, payload] of entries) { map[tf] = payload.candles; pmap[tf] = payload; }
         setByTf(map);
+        setProv(pmap);
         setLoading(false);
       })
       .catch((err: unknown) => {
@@ -204,7 +208,7 @@ export default function TopDown() {
                       <Link className="btn btn-ghost btn-sm" to={`/chart`} onClick={() => setTimeframe(row.timeframe)}>
                         View {row.timeframe} chart →
                       </Link>
-                      <span className="mute small">Candle count: {byTf[row.timeframe]?.length ?? 0} (demo)</span>
+                      <span className={`pill ${prov[row.timeframe]?.source === 'LIVE' && prov[row.timeframe]?.isLive ? 'pill-green' : 'pill-mute'}`} data-testid={`tf-source-${row.timeframe}`}>{prov[row.timeframe]?.source === 'LIVE' && prov[row.timeframe]?.isLive ? 'LIVE' : 'DEMO'} · {prov[row.timeframe]?.provider ?? 'fallback'} · latest {prov[row.timeframe]?.latestCandleAt ?? 'unavailable'} · {byTf[row.timeframe]?.length ?? 0} candles</span>
                     </div>
                   </div>
                 )}
@@ -213,6 +217,8 @@ export default function TopDown() {
           })}
         </div>
       ) : null}
+
+      <OverallPairSignal compact />
 
       <div className="notice">
         <span aria-hidden>ℹ</span>
