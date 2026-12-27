@@ -4,7 +4,8 @@
 // the current timeframe series + all 8 timeframe series. Recomputes whenever
 // the pair, exchange, timeframe, market data or reload tick changes.
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { recordLearningSignal } from '../api/client';
 import { useApp } from '../state/AppContext';
 import { loadCandles } from '../api/marketCache';
 import { STRATEGIES } from '../engine/strategies/registry';
@@ -24,6 +25,9 @@ export interface OverallPairSignalState {
   loading: boolean;
   error: string | null;
   reload: () => void;
+  learningRecordStatus: 'idle' | 'recording' | 'recorded' | 'error';
+  learningSignalId: string | null;
+  learningRecordError: string | null;
 }
 
 export function useOverallPairSignal(): OverallPairSignalState {
@@ -37,6 +41,10 @@ export function useOverallPairSignal(): OverallPairSignalState {
     reloadCandles,
   } = useApp();
   const [tick, setTick] = useState(0);
+  const [learningRecordStatus, setLearningRecordStatus] = useState<'idle' | 'recording' | 'recorded' | 'error'>('idle');
+  const [learningSignalId, setLearningSignalId] = useState<string | null>(null);
+  const [learningRecordError, setLearningRecordError] = useState<string | null>(null);
+  const lastLearningFingerprint = useRef<string>('');
   const key = `${symbol}|${exchange || ''}`;
   const [tfState, setTfState] = useState<TfState>({ key: '', data: {}, done: false });
 
@@ -89,6 +97,46 @@ export function useOverallPairSignal(): OverallPairSignalState {
     }
   }, [topDown, candlesLoading, candles, timeframe, symbol, exchange, live]);
 
+  // Automatically record every valid Overall Pair Signal snapshot. The server
+  // stores the original immutable analysis; duplicates resolve by fingerprint.
+  useEffect(() => {
+    if (!signal || !signal.valid || !topDown || candlesLoading) return;
+    const source = signal.dataStatus === 'LIVE' || signal.dataStatus === 'DEMO' ? signal.dataStatus : null;
+    if (!source || !candles || candles.length < 20) return;
+    const payload = {
+      symbol,
+      exchange: exchange || null,
+      timeframe,
+      dataSource: source,
+      isLive: source === 'LIVE',
+      analyzedAt: Date.now(),
+      signal,
+      candles,
+      topDownCandles: topDown,
+    };
+    const lastCandle = candles[candles.length - 1];
+    const fp = [symbol, timeframe, source, lastCandle?.time, signal.signal, signal.confidence, JSON.stringify(signal.levels || {})].join('|');
+    if (lastLearningFingerprint.current === fp) return;
+    lastLearningFingerprint.current = fp;
+    let alive = true;
+    setLearningRecordStatus('recording');
+    setLearningRecordError(null);
+    recordLearningSignal(payload)
+      .then((res) => {
+        if (!alive) return;
+        setLearningRecordStatus('recorded');
+        setLearningSignalId(res.signal?.id || null);
+      })
+      .catch((err: unknown) => {
+        if (!alive) return;
+        setLearningRecordStatus('error');
+        setLearningRecordError(err instanceof Error ? err.message : 'Signal was not recorded.');
+      });
+    return () => {
+      alive = false;
+    };
+  }, [signal, topDown, candles, candlesLoading, symbol, timeframe, exchange]);
+
   const reload = useCallback(() => {
     setTick((t) => t + 1);
     reloadCandles();
@@ -99,5 +147,8 @@ export function useOverallPairSignal(): OverallPairSignalState {
     loading: !topDown || candlesLoading,
     error,
     reload,
+    learningRecordStatus,
+    learningSignalId,
+    learningRecordError,
   };
 }
