@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useApp } from '../state/AppContext';
-import { ACTIVE_MARKETS, getActiveMarket } from '../../shared/activeMarkets.js';
+import { ACTIVE_MARKETS } from '../../shared/activeMarkets.js';
 
 interface NavItem {
   to: string;
@@ -72,7 +72,7 @@ function Logo({ small = false }: { small?: boolean }) {
 }
 
 export default function Layout({ children }: { children: ReactNode }) {
-  const { symbol, setInstrument, status, statusError, alerts } = useApp();
+  const { symbol, setInstrument, status, statusError, settings, alerts } = useApp();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -200,8 +200,8 @@ export default function Layout({ children }: { children: ReactNode }) {
             />
             {searchOpen && (
               <div className="search-results" role="listbox">
-                <div className="search-empty" style={{ borderBottom: "1px solid var(--line)", marginBottom: 4 }}>Showing {matches.length} of {(catalog.total || 0).toLocaleString()} instruments{query.trim() ? ` for “${query.trim()}”` : " — popular first"}</div>
-                {matches.length === 0 && <div className="search-empty">{catalogLoading ? "Loading instrument catalogue…" : `No instruments match “${query}”.`}</div>}
+                <div className="search-empty" style={{ borderBottom: "1px solid var(--line)", marginBottom: 4 }}>Showing {matches.length} active markets{query.trim() ? ` for “${query.trim()}”` : ""}</div>
+                {matches.length === 0 && <div className="search-empty">{`No active market matches “${query}”. Only EUR/USD, GBP/USD and XAU/USD are supported.`}</div>}
                 {matches.map((p) => (
                   <button
                     key={p.symbol}
@@ -210,11 +210,11 @@ export default function Layout({ children }: { children: ReactNode }) {
                     aria-selected={p.symbol === symbol}
                     className={`search-item ${p.symbol === symbol ? 'active' : ''}`}
                     onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => pick(p.symbol, p.primaryExchange)}
+                    onClick={() => pick(p.symbol, null)}
                   >
                     <strong>{p.symbol}</strong>
-                    <span>{p.name}{p.market === "crypto" ? ` · ${p.category}` : ""}</span>
-                    <em className={p.dataStatus === "unavailable" ? "text-warn" : ""}>{p.dataStatus === "unavailable" ? "NO DATA" : "DEMO"}</em>
+                    <span>{p.name} · {p.category}</span>
+                    <em className={""}>ACTIVE</em>
                   </button>
                 ))}
               </div>
