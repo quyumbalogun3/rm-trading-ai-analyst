@@ -49,8 +49,8 @@ describe('three active markets only', () => {
       const results = runAllStrategies(STRATEGIES, payload.candles as never[]);
       expect(results).toHaveLength(30);
       for (const result of results) {
-        expect(['BUY', 'SELL', 'WAIT', 'CONSOLIDATION', 'NO SETUP']).toContain(result.action);
-        expect(result.strategy.id).toBeTruthy();
+        expect(['BUY', 'SELL', 'WAIT', 'CONSOLIDATION', 'NO SETUP']).toContain(result.result.action);
+        expect(result.id).toBeTruthy();
       }
     }
   });
@@ -122,7 +122,7 @@ describe('Twelve Data secure integration contract', () => {
     expect(JSON.stringify(client.status())).not.toContain(secret);
     const blocked = await client.getCandles('BTC/USD', 'H1', 60);
     expect(blocked.ok).toBe(false);
-    expect(blocked.error).toBe('symbol_not_active');
+    expect(blocked.error).toBe('market_not_active');
     expect(called).toBe(false);
   });
 });
