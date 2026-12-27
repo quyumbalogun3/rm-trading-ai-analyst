@@ -137,7 +137,12 @@ describe('top-down analysis', () => {
     expect(summary.bullish + summary.bearish + summary.neutral).toBe(8);
     expect(summary.reasons.length).toBeGreaterThanOrEqual(2);
 
-    const full = runTopDown('EUR/USD' as never, ...([] as never[]));
-    expect(full).toBeUndefined();
+    const byTf: Partial<Record<(typeof TIMEFRAME_IDS)[number], Candle[]>> = {};
+    const order = TIMEFRAME_IDS as ('M1' | 'M5' | 'M15' | 'M30' | 'H1' | 'H4' | 'D1' | 'W1')[];
+    for (const tf of order) byTf[tf] = generateDemoCandles('EUR/USD', tf, 260) as Candle[];
+    const full = runTopDown(byTf, order);
+    expect(full.rows).toHaveLength(8);
+    expect(full.verdict).toBe(summary.verdict);
+    expect(full.alignmentScore).toBe(summary.alignmentScore);
   });
 });
