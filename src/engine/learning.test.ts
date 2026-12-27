@@ -100,7 +100,7 @@ describe('RM AI Learning System domain', () => {
     expect(normalized.signal.source).toBe('DEMO');
     expect(normalized.signal.strategies).toHaveLength(30);
     expect(normalized.signal.trade.tp1).toBeCloseTo(1.104, 5);
-    expect(normalized.signal.candles).toHaveLength(24);
+    expect(normalized.signal.originalCandles).toHaveLength(24);
   });
 
   it('rejects missing candles, inactive markets and contradictory sources', () => {
@@ -129,15 +129,20 @@ describe('RM AI Learning System domain', () => {
     expect(out.tp1At).toBe(lastTime + H1);
     expect(out.status).toBe('win');
     expect(out.mfeR).toBeGreaterThan(0);
-    expect(out.timeToTp1Ms).toBe(H1);
+    expect(out.entryAt).toBe(lastTime + H1);
+    expect(out.timeToTp1Ms).toBe(0);
+    expect(out.timeToEntryMs).toBe(H1);
   });
 
   it('marks a candle touching both stop-loss and take-profit as AMBIGUOUS', () => {
     const now = Date.now();
     const normalized = normalizeSignalPayload(payload({ now }), { now });
     const lastTime = normalized.signal.dataAt;
-    const future = [candle(lastTime + H1, 1.1, 1.112, 1.097, 1.101)];
-    const out = evaluateSignalOutcome(normalized.signal, future, { now: now + H1 });
+    const future = [
+      candle(lastTime + H1, 1.1, 1.1018, 1.1002, 1.1015),
+      candle(lastTime + 2 * H1, 1.1015, 1.112, 1.097, 1.101),
+    ];
+    const out = evaluateSignalOutcome(normalized.signal, future, { now: now + 2 * H1 });
     expect(out.entered).toBe(true);
     expect(out.tp1Reached).toBe(true);
     expect(out.stopLossReached).toBe(true);
@@ -216,17 +221,17 @@ describe('RM AI Learning System persistent store', () => {
     }
 
     const overview = await store.overview();
-    expect(overview.summary.stats.DEMO.recorded).toBe(1);
-    expect(overview.summary.stats.LIVE.recorded).toBe(0);
+    expect(overview.summary.stats.DEMO.totalSignals).toBe(1);
+    expect(overview.summary.stats.LIVE.totalSignals).toBe(0);
     expect(overview.alerts).toHaveLength(firstAlertCount + 0);
 
     // Reload from disk: signal, outcome and learning memory persist.
     const reloaded = new LearningStore({ dataDir: dir });
-    const detail = await reloaded.getSignal(signalId);
+    const detail = await reloaded.getSignalDetail(signalId);
     expect(detail.signal.id).toBe(signalId);
     expect(detail.outcome.outcome).toBe('WIN_TP1');
     const memoryText = await readFile(join(dir, 'memory', 'latest.json'), 'utf8');
-    expect(JSON.parse(memoryText).summary.stats.DEMO.recorded).toBe(1);
+    expect(JSON.parse(memoryText).summary.stats.DEMO.totalSignals).toBe(1);
   });
 
   it('marks ambiguous candles AMBIGUOUS and creates one investigation plus alerts', async () => {
@@ -238,22 +243,25 @@ describe('RM AI Learning System persistent store', () => {
     const id = rec.signal.id;
     const normalized = (await store.readSignal(id)) as any;
     const lastTime = normalized.dataAt;
-    const future = [candle(lastTime + H1, 1.27, 1.282, 1.267, 1.271)];
+    const future = [
+      candle(lastTime + H1, 1.27, 1.2718, 1.2702, 1.2715),
+      candle(lastTime + 2 * H1, 1.2715, 1.282, 1.267, 1.271),
+    ];
     const provider = async () => ({
-      candles: [...normalized.candles, ...future],
+      candles: [...normalized.originalCandles, ...future],
       source: 'DEMO',
       isLive: false,
       provider: 'test-fixture',
     });
-    const result = await store.monitorSignal(id, provider, { now: now + H1 });
+    const result = await store.monitorSignal(id, provider, { now: now + 2 * H1 });
     expect(result.outcome.outcome).toBe('AMBIGUOUS');
     expect(result.investigation).toBeTruthy();
     expect(result.investigation.originalAnalysisPreserved).toBe(true);
     expect(result.investigation.status === 'UNRESOLVED' || result.investigation.status === 'RESOLVED').toBe(true);
     const types = result.currentAlerts.map((a: any) => a.type);
-    expect(types).toContain('ambiguous_outcome');
+    expect(types).toContain('setup_invalid');
     expect(types).toContain('investigation_completed');
-    const repeated = await store.monitorSignal(id, provider, { now: now + H1 });
+    const repeated = await store.monitorSignal(id, provider, { now: now + 2 * H1 });
     expect(repeated.newAlerts).toHaveLength(0);
   });
 
@@ -272,13 +280,13 @@ describe('RM AI Learning System persistent store', () => {
     }), { now })).rejects.toMatchObject({ code: 'live_unavailable', status: 503 });
 
     const overview = await store.overview();
-    expect(overview.summary.stats.LIVE.recorded).toBe(1);
-    expect(overview.summary.stats.DEMO.recorded).toBe(0);
+    expect(overview.summary.stats.LIVE.totalSignals).toBe(1);
+    expect(overview.summary.stats.DEMO.totalSignals).toBe(0);
     const liveRankings = overview.summary.rankings.LIVE;
     expect(Array.isArray(liveRankings)).toBe(true);
     for (const row of liveRankings) {
       expect(row.sampleAdequate).toBe(false);
-      expect(row.smallSample).toBe(true);
+      expect(String(row.label || '')).toContain('Insufficient sample');
     }
   });
 });
