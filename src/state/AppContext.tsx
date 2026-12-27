@@ -263,6 +263,11 @@ function readLSArray<T>(key: string): T[] {
 
 const AppContext = createContext<AppState | null>(null);
 
+function normalizeExchangeId(ex: string | null | undefined): string | null {
+  const value = typeof ex === 'string' ? ex.trim().toLowerCase() : '';
+  return value || null;
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<Settings>(() => readLS<Settings>(LS_SETTINGS, DEFAULT_SETTINGS));
   const [journal, setJournal] = useState<JournalEntry[]>(() => readLSArray<JournalEntry>(LS_JOURNAL));
@@ -277,7 +282,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const saved = readLS<{ symbol?: string; exchange?: string | null }>(LS_SELECTION, {});
     const fallbackSymbol = getPair(settings0.defaultSymbol) ? settings0.defaultSymbol : 'EUR/USD';
     const sym = typeof saved.symbol === 'string' && saved.symbol ? saved.symbol : fallbackSymbol;
-    const ex = typeof saved.exchange === 'string' && saved.exchange ? saved.exchange : null;
+    const ex = typeof saved.exchange === 'string' && saved.exchange ? normalizeExchangeId(saved.exchange) : null;
     return { symbol: sym, exchange: ex };
   });
   const { symbol, exchange } = selection;
@@ -333,7 +338,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const found = catalog.instruments.find((i) => i.symbol === nextSymbol);
         let nextExchange: string | null;
         if (ex !== undefined) {
-          nextExchange = ex ? String(ex).toUpperCase() : null;
+          nextExchange = normalizeExchangeId(ex);
         } else {
           nextExchange =
             found && found.market === 'crypto' && Array.isArray(found.exchanges) && found.exchanges.length > 0
@@ -351,7 +356,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const setExchange = useCallback((ex: string | null) => {
     setSelection((prev) => {
-      const next = ex ? String(ex).toUpperCase() : null;
+      const next = normalizeExchangeId(ex);
       if (prev.exchange === next) return prev;
       return { ...prev, exchange: next };
     });
@@ -389,6 +394,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [catalog]);
 
   // Persist slices
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_SELECTION, JSON.stringify(selection));
+    } catch {
+      /* storage unavailable */
+    }
+  }, [selection]);
   useEffect(() => {
     try {
       localStorage.setItem(LS_SETTINGS, JSON.stringify(settings));

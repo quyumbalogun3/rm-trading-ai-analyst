@@ -212,11 +212,31 @@ function listingPreference(l) {
 export function pickListing(instrument, exchangeId) {
   if (!instrument) return null;
   const all = Array.isArray(instrument.exchangeListings) ? instrument.exchangeListings : [];
-  const rows = exchangeId ? all.filter((l) => l.exchange === exchangeId) : all;
+  const wanted = exchangeId ? String(exchangeId).trim().toLowerCase() : '';
+  const rows = wanted ? all.filter((l) => String(l.exchange).toLowerCase() === wanted) : all;
   if (!rows.length) return null;
   return [...rows].sort(
     (a, b) => listingPreference(a) - listingPreference(b) || String(a.marketSymbol).localeCompare(String(b.marketSymbol))
   )[0];
+}
+
+// Case-insensitive canonical exchange resolver shared by the API routes. The
+// picker/UI may send 'OKX' while catalogue ids are lowercase, so match on
+// lowercase and return the canonical id stored on the instrument.
+export function resolveExchangeForInstrument(instrument, exchangeRaw) {
+  const list = Array.isArray(instrument?.exchanges) ? instrument.exchanges : [];
+  if (!instrument || instrument.market !== 'crypto' || list.length === 0) {
+    return { exchange: null, valid: true, available: [] };
+  }
+  const wanted = String(exchangeRaw || '').trim().toLowerCase();
+  if (!wanted) {
+    const primaryWanted = String(instrument.primaryExchange || '').trim().toLowerCase();
+    const primary = list.find((id) => String(id).toLowerCase() === primaryWanted);
+    return { exchange: primary || list[0] || null, valid: true, available: list };
+  }
+  const match = list.find((id) => String(id).toLowerCase() === wanted);
+  if (!match) return { exchange: null, valid: false, available: list };
+  return { exchange: match, valid: true, available: list };
 }
 
 export function buildCatalog({
