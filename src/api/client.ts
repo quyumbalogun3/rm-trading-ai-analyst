@@ -206,6 +206,16 @@ export function fetchLearningOverview(): Promise<LearningOverview> {
   return getJson<LearningOverview>('/api/learning/overview');
 }
 
+export function fetchLearningSignals(source?: string): Promise<{ signals: LearningSignalSummary[]; total: number }> {
+  const q = source ? `?source=${encodeURIComponent(source)}&limit=200` : '?limit=200';
+  return getJson(`/api/learning/signals${q}`);
+}
+
+export function fetchLearningInvestigations(source?: string): Promise<{ investigations: Array<Record<string, any>>; total: number }> {
+  const q = source ? `?source=${encodeURIComponent(source)}` : '';
+  return getJson(`/api/learning/investigations${q}`);
+}
+
 export function fetchLearningSignal(id: string): Promise<LearningSignalDetail> {
   return getJson<LearningSignalDetail>(`/api/learning/signals/${encodeURIComponent(id)}`);
 }

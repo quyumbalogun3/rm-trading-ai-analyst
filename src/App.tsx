@@ -14,6 +14,8 @@ import Backtest from './pages/Backtest';
 import Journal from './pages/Journal';
 import Alerts from './pages/Alerts';
 import Settings from './pages/Settings';
+import LearningCenter from './pages/LearningCenter';
+import LearningSignalDetailPage from './pages/LearningSignalDetail';
 import NotFound from './pages/NotFound';
 
 export default function App() {
@@ -37,6 +39,8 @@ export default function App() {
         <Route path="/backtest" element={<Backtest />} />
         <Route path="/journal" element={<Journal />} />
         <Route path="/alerts" element={<Alerts />} />
+        <Route path="/learning" element={<LearningCenter />} />
+        <Route path="/learning/signals/:id" element={<LearningSignalDetailPage />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="*" element={<NotFound />} />
       </Routes>

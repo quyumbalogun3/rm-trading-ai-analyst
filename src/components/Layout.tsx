@@ -28,6 +28,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { to: '/combine', label: 'Combine 5 Strategies', icon: I('M4 6h4v12H4zM10 6h4v12h-4zM16 6h4v12h-4z') },
       { to: '/chart', label: 'Chart', icon: I('M4 18l4-6 4 3 8-10M4 6v12h16') },
       { to: '/alerts', label: 'Alerts', icon: I('M18 16V11a6 6 0 10-12 0v5l-2 3h16zM10 22h4') },
+      { to: '/learning', label: 'AI Learning Center', icon: I('M4 19V5m0 14h16M8 15l3-4 3 2 4-6') },
     ],
   },
   {
@@ -55,6 +56,7 @@ const BOTTOM_NAV = [
   { to: '/combine', label: 'Combine', icon: I('M4 6h4v12H4zM10 6h4v12h-4zM16 6h4v12h-4z') },
   { to: '/chart', label: 'Chart', icon: I('M4 18l4-6 4 3 8-10M4 6v12h16') },
   { to: '/alerts', label: 'Alerts', icon: I('M18 16V11a6 6 0 10-12 0v5l-2 3h16zM10 22h4') },
+  { to: '/learning', label: 'Learn', icon: I('M4 19V5m0 14h16M8 15l3-4 3 2 4-6') },
 ];
 
 function Logo({ small = false }: { small?: boolean }) {

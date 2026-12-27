@@ -184,6 +184,18 @@ export function registerLearningRoutes(app, deps) {
     }
   });
 
+  router.get('/investigations', async (req, res, next) => {
+    try {
+      res.set('Cache-Control', 'no-store');
+      res.json(await store.listInvestigations({
+        source: typeof req.query.source === 'string' ? req.query.source : undefined,
+        symbol: typeof req.query.symbol === 'string' ? req.query.symbol : undefined,
+      }));
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.get('/alerts', async (req, res, next) => {
     try {
       res.set('Cache-Control', 'no-store');
