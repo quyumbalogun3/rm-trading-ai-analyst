@@ -55,16 +55,16 @@ export interface DrawingControl {
 }
 
 export const DRAWING_CONTROLS: DrawingControl[] = [
-  { key: 'bos', label: 'BOS', color: '#2ee6a6' },
-  { key: 'choch', label: 'CHOCH', color: '#f2c14e' },
   { key: 'fvgBullish', label: 'Bullish FVG', color: '#b48cff' },
   { key: 'fvgBearish', label: 'Bearish FVG', color: '#ff78be' },
-  { key: 'supply', label: 'Supply', color: '#ff5d7a' },
-  { key: 'demand', label: 'Demand', color: '#2ee6a6' },
+  { key: 'bos', label: 'BOS', color: '#2ee6a6' },
+  { key: 'choch', label: 'CHOCH', color: '#f2c14e' },
+  { key: 'supply', label: 'Supply Zone', color: '#ff5d7a' },
+  { key: 'demand', label: 'Demand Zone', color: '#2ee6a6' },
   { key: 'orderBlock', label: 'Order Blocks', color: '#62b3ff' },
   { key: 'liquiditySweep', label: 'Liquidity Sweeps', color: '#ffa657' },
   { key: 'sr', label: 'Support & Resistance', color: '#7ff0cd' },
-  { key: 'levels', label: 'Entry & Trade Levels', color: '#f2c14e' },
+  { key: 'levels', label: 'Entry / Stop Loss / Take Profit', color: '#f2c14e' },
 ];
 
 export const DRAWING_KEYS: DrawingKey[] = DRAWING_CONTROLS.map((c) => c.key);

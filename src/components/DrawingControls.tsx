@@ -23,18 +23,32 @@ export function DrawingControls({
   visibility,
   onChange,
   title = 'Drawing layers',
+  description,
+  variant = 'default',
+  titleId,
 }: {
   visibility: DrawingVisibility;
   onChange: (next: DrawingVisibility) => void;
   title?: string;
+  description?: string;
+  variant?: 'default' | 'prominent';
+  titleId?: string;
 }) {
   const allOn = DRAWING_KEYS.every((k) => visibility[k]);
   const allOff = DRAWING_KEYS.every((k) => !visibility[k]);
   return (
-    <div className="drawing-controls-wrap" data-testid="drawing-controls">
+    <div
+      className={`drawing-controls-wrap${variant === 'prominent' ? ' drawing-controls-prominent' : ''}`}
+      data-testid="drawing-controls"
+    >
       <div className="drawing-controls-head">
-        <span className="control-label">{title}</span>
-        <div className="row" style={{ gap: 6 }}>
+        <div className="drawing-controls-heading">
+          <span className="control-label drawing-controls-title" id={titleId}>
+            {title}
+          </span>
+          {description && <p className="drawing-controls-explainer">{description}</p>}
+        </div>
+        <div className="row drawing-controls-all" style={{ gap: 6 }}>
           <button
             type="button"
             className="drawing-mini-btn"
@@ -68,7 +82,7 @@ export function DrawingControls({
               onClick={() => onChange({ ...visibility, [c.key]: !on })}
             >
               <i style={{ background: c.color }} />
-              {c.label}
+              <span className="drawing-toggle-label">{c.label}</span>
               <span className="drawing-state">{on ? 'ON' : 'OFF'}</span>
             </button>
           );
