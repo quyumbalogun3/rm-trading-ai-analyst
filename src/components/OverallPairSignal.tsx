@@ -10,7 +10,9 @@ import { useOverallPairSignal, type OverallPairSignalState } from '../hooks/useO
 import type { OverallStrategyResult } from '../engine/overallSignal';
 import { buildTradeDecision } from '../engine/tradeDecision';
 
-type SignalState = Pick<OverallPairSignalState, 'signal' | 'loading' | 'error' | 'reload'>;\n\nfunction SourceTag({ live, label }: { live: boolean; label?: string }) {
+type SignalState = Pick<OverallPairSignalState, 'signal' | 'loading' | 'error' | 'reload'>;
+
+function SourceTag({ live, label }: { live: boolean; label?: string }) {
   return <span className={`source-tag ${live ? 'live' : 'demo'}`}>{label ?? (live ? 'LIVE' : 'DEMO')}</span>;
 }
 
