@@ -495,6 +495,18 @@ function evaluateTradeCore(trade, timeframe, lastAnalysisCandleTime, rawCandles,
       }
       // Entry touched on this candle.
       if (touchesSl && touchesTp) {
+        entered = true;
+        res.entryReached = true;
+        entryTime = time;
+        res.entryAt = time;
+        res.entryAtIso = iso(time);
+        res.timeToEntryMs = time - startTime;
+        updateExcursion(candle);
+        markTargets(candle, time);
+        res.stopLossReached = true;
+        res.stopLossAt = time;
+        res.stopLossAtIso = iso(time);
+        res.timeToStopLossMs = 0;
         res.status = 'ambiguous';
         res.outcome = 'AMBIGUOUS';
         res.resolved = true;
@@ -504,6 +516,17 @@ function evaluateTradeCore(trade, timeframe, lastAnalysisCandleTime, rawCandles,
         break;
       }
       if (touchesSl) {
+        entered = true;
+        res.entryReached = true;
+        entryTime = time;
+        res.entryAt = time;
+        res.entryAtIso = iso(time);
+        res.timeToEntryMs = time - startTime;
+        updateExcursion(candle);
+        res.stopLossReached = true;
+        res.stopLossAt = time;
+        res.stopLossAtIso = iso(time);
+        res.timeToStopLossMs = 0;
         res.status = 'ambiguous';
         res.outcome = 'AMBIGUOUS';
         res.resolved = true;
