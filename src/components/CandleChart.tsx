@@ -407,9 +407,10 @@ export default function CandleChart({
         const yTop = yOf(z.high);
         const yBot = yOf(z.low);
         const isSupport = z.kind === 'support';
-        ctx.fillStyle = isSupport ? 'rgba(33, 201, 155, 0.09)' : 'rgba(255, 93, 122, 0.09)';
+        const zc = z.color;
+        ctx.fillStyle = zc ? withAlpha(zc, 0.08) : isSupport ? 'rgba(33, 201, 155, 0.09)' : 'rgba(255, 93, 122, 0.09)';
         ctx.fillRect(padL, yTop, plotW, Math.max(1.5, yBot - yTop));
-        ctx.strokeStyle = isSupport ? 'rgba(33, 201, 155, 0.35)' : 'rgba(255, 93, 122, 0.35)';
+        ctx.strokeStyle = zc ? withAlpha(zc, 0.35) : isSupport ? 'rgba(33, 201, 155, 0.35)' : 'rgba(255, 93, 122, 0.35)';
         ctx.lineWidth = 1;
         ctx.setLineDash([4, 4]);
         ctx.beginPath();
@@ -426,17 +427,19 @@ export default function CandleChart({
         ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        const label = `${isSupport ? 'Support' : 'Resistance'} ${priceTxt}`;
+        const label = `${z.tag ? `${z.tag} ` : ''}${isSupport ? 'Support' : 'Resistance'} ${priceTxt}`;
         const tw = ctx.measureText(label).width;
-        ctx.fillStyle = isSupport ? 'rgba(8, 32, 28, 0.85)' : 'rgba(40, 12, 20, 0.85)';
-        ctx.fillRect(padL + 6, yTop - 8, tw + 8, 14);
-        ctx.fillStyle = isSupport ? 'rgba(120, 235, 205, 0.95)' : 'rgba(255, 150, 170, 0.95)';
-        ctx.fillText(label, padL + 10, yTop);
+        const ly = placeLabel(padL + 6, yTop, tw + 8, 14);
+        ctx.fillStyle = zc ? withAlpha(zc, 0.16) : isSupport ? 'rgba(8, 32, 28, 0.85)' : 'rgba(40, 12, 20, 0.85)';
+        ctx.fillRect(padL + 6, ly - 7, tw + 8, 14);
+        ctx.fillStyle = zc ?? (isSupport ? 'rgba(120, 235, 205, 0.95)' : 'rgba(255, 150, 170, 0.95)');
+        ctx.fillText(label, padL + 10, ly);
       }
     }
 
     // ---- strategy structures: boxes (zones, order blocks, FVG)
     const structureColor = (s: ChartStructure): { fill: string; stroke: string; text: string } => {
+      if (s.color) return { fill: withAlpha(s.color, 0.12), stroke: withAlpha(s.color, 0.6), text: s.color };
       const bias = s.bias ?? 'neutral';
       if (s.kind === 'supply') return { fill: 'rgba(255, 93, 122, 0.10)', stroke: 'rgba(255, 93, 122, 0.55)', text: '#ffa0b3' };
       if (s.kind === 'demand') return { fill: 'rgba(33, 201, 155, 0.10)', stroke: 'rgba(33, 201, 155, 0.55)', text: '#7ff0cd' };
@@ -476,8 +479,10 @@ export default function CandleChart({
       ctx.strokeRect(x1 + 0.5, yTop + 0.5, Math.max(1, x2 - x1 - 1), Math.max(1, yBot - yTop - 1));
       ctx.setLineDash([]);
       if (x2 - x1 > 38) {
+        const tw = ctx.measureText(s.label).width;
+        const ly = placeLabel(x1 + 4, yTop + 8, tw, 13);
         ctx.fillStyle = col.text;
-        ctx.fillText(s.label, x1 + 4, yTop + 8);
+        ctx.fillText(s.label, x1 + 4, ly);
       }
     }
     ctx.restore();
@@ -599,13 +604,15 @@ export default function CandleChart({
       if (x2 <= x1) continue;
       const y = Math.min(priceBottom - 1, Math.max(priceTop + 1, yOf(s.low)));
       const bullish = s.bias === 'bullish';
-      const col = s.kind === 'liquidity_sweep'
-        ? 'rgba(255, 166, 87, 0.85)'
-        : s.kind === 'choch'
-          ? 'rgba(242, 193, 78, 0.9)'
-          : bullish
-            ? COLORS.up
-            : COLORS.down;
+      const col = s.color
+        ? withAlpha(s.color, 0.9)
+        : s.kind === 'liquidity_sweep'
+          ? 'rgba(255, 166, 87, 0.85)'
+          : s.kind === 'choch'
+            ? 'rgba(242, 193, 78, 0.9)'
+            : bullish
+              ? COLORS.up
+              : COLORS.down;
       ctx.strokeStyle = col;
       ctx.lineWidth = s.kind === 'liquidity_sweep' ? 1 : 1.3;
       ctx.setLineDash(s.kind === 'liquidity_sweep' ? [2, 3] : s.kind === 'choch' ? [6, 3] : []);
@@ -617,7 +624,7 @@ export default function CandleChart({
       const label = s.label;
       const tw = ctx.measureText(label).width;
       const lx = Math.min(x2 - tw - 4, x1 + 4);
-      const ly = Math.max(priceTop + 7, y - 8);
+      const ly = placeLabel(lx - 2, Math.max(priceTop + 7, y - 8), tw + 6, 13);
       ctx.fillStyle = 'rgba(6, 14, 26, 0.86)';
       ctx.fillRect(lx - 2, ly - 6.5, tw + 6, 13);
       ctx.fillStyle = col;
@@ -626,7 +633,7 @@ export default function CandleChart({
     ctx.restore();
 
     // ---- horizontal trade levels
-    const drawLevel = (value: MaybeNum | undefined, color: string, label: string, dash: number[]) => {
+    const drawLevel = (value: MaybeNum | undefined, color: string, label: string, dash: number[], axisChip = true) => {
       if (typeof value !== 'number' || !Number.isFinite(value)) return;
       const y = Math.min(priceBottom - 1, Math.max(priceTop + 1, yOf(value)));
       ctx.strokeStyle = color;
@@ -637,16 +644,18 @@ export default function CandleChart({
       ctx.lineTo(padL + plotW, Math.round(y) + 0.5);
       ctx.stroke();
       ctx.setLineDash([]);
-      // left tag
+      // left tag (nudged away from labels already drawn)
       ctx.font = 'bold 10px ui-monospace, SFMono-Regular, Menlo, monospace';
       const txt = `${label} ${value.toFixed(Math.max(2, Math.min(digits, 6)))}`;
       const tw = ctx.measureText(txt).width;
+      const ly = placeLabel(padL + 2, y - 9.5, tw + 10, 15);
       ctx.fillStyle = color;
-      ctx.fillRect(padL + 2, y - 17, tw + 10, 15);
+      ctx.fillRect(padL + 2, ly - 7.5, tw + 10, 15);
       ctx.fillStyle = '#04101f';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(txt, padL + 7, y - 9.5);
+      ctx.fillText(txt, padL + 7, ly);
+      if (!axisChip) return;
       // right axis price chip
       ctx.fillStyle = color;
       ctx.fillRect(padL + plotW + 2, y - 9, axisW - 6, 18);
@@ -663,6 +672,16 @@ export default function CandleChart({
     }
     drawLevel(levels?.entry, COLORS.entry, 'ENTRY', [7, 3]);
     drawLevel(levels?.stopLoss, COLORS.stop, 'SL', [5, 4]);
+    // ---- combined view: one colour-coded level set per strategy slot
+    for (const set of levelSets) {
+      const c = set.color;
+      const L = set.levels;
+      drawLevel(L.tp3, withAlpha(c, 0.6), `${set.tag} TP3`, [2, 4], false);
+      drawLevel(L.tp2, withAlpha(c, 0.7), `${set.tag} TP2`, [3, 4], false);
+      drawLevel(L.tp1, withAlpha(c, 0.65), `${set.tag} TP1`, [4, 4], false);
+      drawLevel(L.entry, c, `${set.tag} ENTRY`, [8, 3], false);
+      drawLevel(L.stopLoss, withAlpha(c, 0.7), `${set.tag} SL`, [5, 4], false);
+    }
 
     // ---- BUY / SELL markers
     ctx.font = 'bold 10px system-ui, sans-serif';
@@ -674,7 +693,8 @@ export default function CandleChart({
       const isBuy = mk.type === 'buy';
       const baseY = isBuy ? yOf(c.low) + 14 : yOf(c.high) - 14;
       const dir = isBuy ? -1 : 1; // triangle points toward the candle
-      ctx.fillStyle = isBuy ? COLORS.up : COLORS.down;
+      const mkCol = mk.color ?? (isBuy ? COLORS.up : COLORS.down);
+      ctx.fillStyle = mkCol;
       ctx.beginPath();
       ctx.moveTo(x, baseY + dir * 8);
       ctx.lineTo(x - 5, baseY);
@@ -683,10 +703,10 @@ export default function CandleChart({
       ctx.fill();
       const label = mk.label ?? (isBuy ? 'BUY' : 'SELL');
       const tw = ctx.measureText(label).width;
-      const ly = isBuy ? baseY + 14 : baseY - 14;
-      ctx.fillStyle = isBuy ? 'rgba(12, 48, 40, 0.9)' : 'rgba(54, 16, 26, 0.9)';
+      const ly = placeLabel(x - tw / 2 - 4, isBuy ? baseY + 14 : baseY - 14, tw + 8, 14);
+      ctx.fillStyle = mk.color ? withAlpha(mk.color, 0.22) : isBuy ? 'rgba(12, 48, 40, 0.9)' : 'rgba(54, 16, 26, 0.9)';
       ctx.fillRect(x - tw / 2 - 4, ly - 7, tw + 8, 14);
-      ctx.fillStyle = isBuy ? '#7ff0cd' : '#ff9bb0';
+      ctx.fillStyle = mk.color ?? (isBuy ? '#7ff0cd' : '#ff9bb0');
       ctx.textAlign = 'center';
       ctx.fillText(label, x, ly);
     }
@@ -765,7 +785,7 @@ export default function CandleChart({
         ctx.fillText(l, tx + 8, ty + 6 + i * 15);
       });
     }
-  }, [candles, width, height, layout, view, overlays, overlaySeries, levels, markers, zones, structures, hover, digits, timeframe]);
+  }, [candles, width, height, layout, view, overlays, overlaySeries, levels, levelSets, markers, zones, structures, hover, digits, timeframe]);
 
   // ----------------------------- events ----------------------------------
   const onWheel = (e: React.WheelEvent<HTMLDivElement>) => {
