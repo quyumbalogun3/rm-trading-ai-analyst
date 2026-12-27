@@ -51,14 +51,18 @@ function roundTo(value, digits) {
  * Generates a deterministic OHLCV series for a pair/timeframe.
  * Same symbol + timeframe => same structural series shape (ends near "now").
  */
-export function generateDemoCandles(symbol, timeframe, count = 420) {
-  const pair = getPair(symbol);
+export function generateDemoCandles(symbol, timeframe, count = 420, options = {}) {
+  const pair = options.instrument || getPair(symbol);
   if (!pair) throw new Error(`Unknown pair: ${symbol}`);
+  if (!Number.isFinite(pair.demoBase) || pair.demoBase <= 0) {
+    throw new Error(`No DEMO reference price available for ${symbol}`);
+  }
+  const exchangeSeed = options.exchange ? `${options.exchange}|` : '';
   const tf = getTimeframe(timeframe);
   if (!tf) throw new Error(`Unknown timeframe: ${timeframe}`);
 
   const n = Math.max(60, Math.min(1200, Math.floor(count)));
-  const rng = mulberry32(hashString(`${symbol}|${timeframe}|demo-v1`));
+  const rng = mulberry32(hashString(`${symbol}|${exchangeSeed}${timeframe}|demo-v1`));
   const digits = pair.digits;
   const stepMs = tf.minutes * 60 * 1000;
   const endTime = Math.floor(Date.now() / stepMs) * stepMs;
@@ -139,10 +143,11 @@ export function generateDemoCandles(symbol, timeframe, count = 420) {
   };
 }
 
-export function summarizeDemoQuote(symbol) {
-  const pair = getPair(symbol);
+export function summarizeDemoQuote(symbol, exchange = null, instrument = null) {
+  const pair = instrument || getPair(symbol);
   if (!pair) return null;
-  const { candles, generatedAt } = generateDemoCandles(symbol, 'H1', 48);
+  if (!Number.isFinite(pair.demoBase) || pair.demoBase <= 0) return null;
+  const { candles, generatedAt } = generateDemoCandles(symbol, 'H1', 48, { instrument: pair, exchange });
   const last = candles[candles.length - 1];
   const first = candles[0];
   const change = last.close - first.close;

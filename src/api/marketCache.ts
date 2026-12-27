@@ -7,15 +7,21 @@ import type { TimeframeId } from '../engine/types';
 const cache = new Map<string, CandlePayload>();
 const inflight = new Map<string, Promise<CandlePayload>>();
 
-export function loadCandles(symbol: string, timeframe: TimeframeId, count = 420, force = false): Promise<CandlePayload> {
-  const key = `${symbol}|${timeframe}|${count}`;
+export function loadCandles(
+  symbol: string,
+  timeframe: TimeframeId,
+  count = 420,
+  force = false,
+  exchange?: string | null
+): Promise<CandlePayload> {
+  const key = `${symbol}|${exchange || ''}|${timeframe}|${count}`;
   if (!force) {
     const hit = cache.get(key);
     if (hit) return Promise.resolve(hit);
     const pending = inflight.get(key);
     if (pending) return pending;
   }
-  const req = fetchCandles(symbol, timeframe, count)
+  const req = fetchCandles(symbol, timeframe, count, exchange)
     .then((payload) => {
       cache.set(key, payload);
       inflight.delete(key);
@@ -29,8 +35,13 @@ export function loadCandles(symbol: string, timeframe: TimeframeId, count = 420,
   return req;
 }
 
-export function getCachedCandles(symbol: string, timeframe: TimeframeId, count = 420): CandlePayload | undefined {
-  return cache.get(`${symbol}|${timeframe}|${count}`);
+export function getCachedCandles(
+  symbol: string,
+  timeframe: TimeframeId,
+  count = 420,
+  exchange?: string | null
+): CandlePayload | undefined {
+  return cache.get(`${symbol}|${exchange || ''}|${timeframe}|${count}`);
 }
 
 export function clearCandleCache(): void {

@@ -66,12 +66,89 @@ export function fetchMarketStatus(): Promise<MarketStatus> {
   return getJson<MarketStatus>('/api/market/status');
 }
 
-export function fetchCandles(symbol: string, timeframe: TimeframeId, count = 420): Promise<CandlePayload> {
+export function fetchCandles(
+  symbol: string,
+  timeframe: TimeframeId,
+  count = 420,
+  exchange?: string | null
+): Promise<CandlePayload> {
   const q = new URLSearchParams({ symbol, timeframe, limit: String(count) });
+  if (exchange) q.set('exchange', exchange);
   return getJson<CandlePayload>(`/api/market/candles?${q.toString()}`);
 }
 
-export function fetchQuote(symbol: string): Promise<QuotePayload> {
+export function fetchQuote(symbol: string, exchange?: string | null): Promise<QuotePayload> {
   const q = new URLSearchParams({ symbol });
+  if (exchange) q.set('exchange', exchange);
   return getJson<QuotePayload>(`/api/quote?${q.toString()}`);
+}
+
+// ---------------------------------------------------------------------------
+// Instrument catalogue API (dynamic discovery)
+// ---------------------------------------------------------------------------
+
+export interface ExchangeListing {
+  exchange: string;
+  marketSymbol: string;
+  price: number | null;
+  vol24hUsd: number | null;
+  listedAt: string | null;
+  rawQuote?: string;
+}
+
+export interface InstrumentRecord {
+  symbol: string;
+  base: string;
+  quote: string;
+  name: string;
+  market: 'forex' | 'crypto';
+  group: string;
+  category: string;
+  digits: number;
+  pipSize: number;
+  demoBase: number | null;
+  referencePrice: number | null;
+  referenceSource: string;
+  exchanges: string[];
+  exchangeListings: ExchangeListing[];
+  primaryExchange: string | null;
+  liquidity: 'high' | 'medium' | 'low' | 'unknown';
+  liquidityBasis: string;
+  vol24hUsd: number | null;
+  dataStatus: 'demo-analysis' | 'unavailable' | string;
+  liveDataAvailable: boolean;
+  dataWarning: string | null;
+  sources: string[];
+  listedAt: string | null;
+  rank: number | null;
+  cgId?: string;
+}
+
+export interface ExchangeProviderStatus {
+  id: string;
+  name: string;
+  connected: boolean;
+  listings?: number;
+  instruments?: number;
+  error: string | null;
+  fetchedAt?: string | null;
+  purpose?: string;
+  rows?: number;
+}
+
+export interface InstrumentCatalog {
+  source: string;
+  generatedAt: string;
+  liveDataConnected: boolean;
+  staticCount: number;
+  dynamicCount: number;
+  total: number;
+  categories: { id: string; label: string; count: number }[];
+  exchanges: ExchangeProviderStatus[];
+  providers: ExchangeProviderStatus[];
+  instruments: InstrumentRecord[];
+}
+
+export function fetchInstruments(refresh = false): Promise<InstrumentCatalog> {
+  return getJson<InstrumentCatalog>(`/api/instruments${refresh ? '?refresh=1' : ''}`);
 }
