@@ -30,7 +30,7 @@ export function SymbolSelect({ value, onChange, label = 'Currency pair' }: { val
     <label className="field">
       <span className="field-label">{label}</span>
       <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
-        {(['major', 'minor', 'exotic'] as const).map((g) => {
+        {(['major', 'minor', 'exotic', 'crypto'] as const).map((g) => {
           const pairs = getPairsByGroup(g) as { symbol: string; name: string }[];
           return (
             <optgroup key={g} label={GROUP_LABELS[g as keyof typeof GROUP_LABELS] ?? g}>

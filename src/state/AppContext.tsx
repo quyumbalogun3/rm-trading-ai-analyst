@@ -12,7 +12,7 @@ export type PairInfo = {
   symbol: string;
   base: string;
   quote: string;
-  group: 'major' | 'minor' | 'exotic';
+  group: 'major' | 'minor' | 'exotic' | 'crypto';
   digits: number;
   pipSize: number;
   demoBase: number;
@@ -206,6 +206,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     let alive = true;
     setCandlesLoading(true);
     setCandlesError(null);
+    // Clear the previous pair's candles so the chart and strategy never run on
+    // stale data from another symbol/timeframe while the new series loads.
+    setCandles([]);
     loadCandles(symbol, timeframe, 420, reloadTick > 0)
       .then((payload) => {
         if (!alive) return;
