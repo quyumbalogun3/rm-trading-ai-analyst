@@ -61,7 +61,8 @@ const QUOTE_CACHE_TTL_MS = 30 * 1000;
 // Provider requests are rounded up to shared buckets so the chart (320/420)
 // and the multi-timeframe analysis (320) reuse one cached provider call per
 // symbol/timeframe instead of consuming two credits for overlapping history.
-export const CANDLE_COUNT_BUCKETS = Object.freeze([60, 120, 180, 240, 320, 420, 600, 800, 1200]);
+// 320-candle analysis requests round up to the same 420 bucket as the chart.
+export const CANDLE_COUNT_BUCKETS = Object.freeze([60, 120, 180, 240, 420, 600, 800, 1200]);
 
 function bucketCandleCount(count) {
   return CANDLE_COUNT_BUCKETS.find((b) => b >= count) ?? 1200;
