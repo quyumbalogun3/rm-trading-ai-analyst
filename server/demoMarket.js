@@ -93,9 +93,10 @@ export function generateDemoCandles(symbol, timeframe, count = 420) {
     const gap = (tf.minutes >= 1440 ? gaussian(rng) * sigma * 0.18 : 0) + (rng() - 0.5) * sigma * 0.05;
     const openPx = open + gap;
 
-    // Mild mean reversion keeps the demo series from drifting to absurd levels.
+    // Mean reversion keeps the demo series anchored near its reference price
+    // even on high-volatility weekly series, preventing negative or runaway prices.
     const extension = (openPx - pair.demoBase) / (pair.demoBase * 0.12);
-    const pull = -Math.max(-1, Math.min(1, extension)) * sigma * 0.06;
+    const pull = -Math.max(-1, Math.min(1, extension)) * sigma * 0.5;
 
     const ret = (regimeDrift + gaussian(rng) * 0.9) * sigma * 0.55 + pull;
     // Occasional impulse candle to create breakouts for the engines to detect.
