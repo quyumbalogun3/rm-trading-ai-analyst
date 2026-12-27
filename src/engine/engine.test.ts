@@ -12,7 +12,12 @@ import { PAIRS, MAJOR_SYMBOLS, getPair } from '../../shared/pairs.js';
 import { generateDemoCandles } from '../../server/demoMarket.js';
 import type { Candle } from './types';
 
-const candles = generateDemoCandles('EUR/USD', 'H1', 320) as Candle[];
+// generateDemoCandles returns the API-shaped payload { source, isLive, candles }.
+function demo(symbol: string, timeframe: string, count: number): Candle[] {
+  return (generateDemoCandles(symbol, timeframe, count) as { candles: Candle[] }).candles;
+}
+
+const candles = demo('EUR/USD', 'H1', 320);
 
 describe('strategy registry', () => {
   it('defines exactly 30 unique strategies numbered 1..30', () => {
@@ -30,8 +35,8 @@ describe('strategy registry', () => {
 
 describe('demo market data', () => {
   it('is deterministic for the same pair + timeframe and well-formed', () => {
-    const a = generateDemoCandles('GBP/USD', 'M15', 200) as Candle[];
-    const b = generateDemoCandles('GBP/USD', 'M15', 200) as Candle[];
+    const a = demo('GBP/USD', 'M15', 200);
+    const b = demo('GBP/USD', 'M15', 200);
     expect(a.length).toBe(200);
     expect(a.map((c) => [c.time, c.open, c.high, c.low, c.close])).toEqual(
       b.map((c) => [c.time, c.open, c.high, c.low, c.close])
@@ -123,7 +128,7 @@ describe('top-down analysis', () => {
   it('analyses all eight timeframes independently and combines them', () => {
     const rows = [];
     for (const tf of TIMEFRAME_IDS as ('M1' | 'M5' | 'M15' | 'M30' | 'H1' | 'H4' | 'D1' | 'W1')[]) {
-      const series = generateDemoCandles('EUR/USD', tf, 260) as Candle[];
+      const series = demo('EUR/USD', tf, 260);
       const res = analyzeTimeframe(tf, series);
       expect(res.timeframe).toBe(tf);
       expect(['BUY', 'SELL', 'WAIT', 'CONSOLIDATION', 'NO SETUP']).toContain(res.signal);
@@ -139,7 +144,7 @@ describe('top-down analysis', () => {
 
     const byTf: Partial<Record<(typeof TIMEFRAME_IDS)[number], Candle[]>> = {};
     const order = TIMEFRAME_IDS as ('M1' | 'M5' | 'M15' | 'M30' | 'H1' | 'H4' | 'D1' | 'W1')[];
-    for (const tf of order) byTf[tf] = generateDemoCandles('EUR/USD', tf, 260) as Candle[];
+    for (const tf of order) byTf[tf] = demo('EUR/USD', tf, 260);
     const full = runTopDown(byTf, order);
     expect(full.rows).toHaveLength(8);
     expect(full.verdict).toBe(summary.verdict);
