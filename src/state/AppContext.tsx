@@ -2,22 +2,139 @@
 // market status), persistent settings, trading journal and price alerts.
 // All persistence is browser localStorage only — there is no account backend.
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { fetchMarketStatus, fetchQuote, type MarketStatus, type QuotePayload } from '../api/client';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  fetchInstruments,
+  fetchMarketStatus,
+  fetchQuote,
+  type InstrumentCatalog,
+  type InstrumentRecord,
+  type MarketStatus,
+  type QuotePayload,
+} from '../api/client';
 import { loadCandles } from '../api/marketCache';
 import type { Candle, TimeframeId } from '../engine/types';
-import { getPair } from '../../shared/pairs.js';
+import { CATALOG_CATEGORIES, EXCHANGES, getPair, staticInstruments } from '../../shared/pairs.js';
 
+// PairInfo is the legacy chart/engine view of the selected instrument. Dynamic
+// discoveries carry extra metadata (sources, liquidity, warnings, listings)
+// while keeping the fields every existing page already expects.
 export type PairInfo = {
   symbol: string;
   base: string;
   quote: string;
-  group: 'major' | 'minor' | 'exotic' | 'crypto';
+  group: string;
+  category: string;
+  market: 'forex' | 'crypto';
   digits: number;
   pipSize: number;
   demoBase: number;
   name: string;
+  referencePrice: number | null;
+  referenceSource: string;
+  exchanges: string[];
+  exchangeListings: InstrumentRecord['exchangeListings'];
+  primaryExchange: string | null;
+  liquidity: InstrumentRecord['liquidity'];
+  liquidityBasis: string;
+  vol24hUsd: number | null;
+  dataStatus: string;
+  liveDataAvailable: boolean;
+  dataWarning: string | null;
+  sources: string[];
+  listedAt: string | null;
+  rank: number | null;
 };
+
+const FALLBACK_INSTRUMENTS = staticInstruments() as unknown as InstrumentRecord[];
+
+const FALLBACK_CATALOG: InstrumentCatalog = {
+  source: 'built-in-fallback',
+  generatedAt: '',
+  liveDataConnected: false,
+  staticCount: FALLBACK_INSTRUMENTS.length,
+  dynamicCount: 0,
+  total: FALLBACK_INSTRUMENTS.length,
+  categories: (CATALOG_CATEGORIES as { id: string; label: string }[]).map((c) => ({
+    ...c,
+    count: FALLBACK_INSTRUMENTS.filter((i) => i.category === c.id).length,
+  })),
+  exchanges: (EXCHANGES as { id: string; name: string }[]).map((e) => ({
+    id: e.id,
+    name: e.name,
+    connected: false,
+    listings: 0,
+    instruments: 0,
+    error: 'Catalogue still loading',
+  })),
+  providers: [],
+  instruments: FALLBACK_INSTRUMENTS,
+};
+
+function placeholderInstrument(symbol: string, exchange: string | null): InstrumentRecord {
+  const [baseRaw, quoteRaw] = String(symbol || 'EUR/USD').split('/');
+  const base = baseRaw || symbol;
+  const quote = quoteRaw || 'USD';
+  const fiat = ['USD', 'EUR', 'GBP', 'JPY', 'AUD', 'NZD', 'CAD', 'CHF'];
+  const isForex = fiat.includes(quote) && fiat.includes(base);
+  return {
+    symbol,
+    base,
+    quote,
+    name: symbol,
+    market: isForex ? 'forex' : 'crypto',
+    group: isForex ? 'major' : 'crypto',
+    category: 'loading',
+    digits: isForex ? (quote === 'JPY' ? 3 : 5) : 4,
+    pipSize: isForex ? (quote === 'JPY' ? 0.01 : 0.0001) : 0.01,
+    demoBase: null,
+    referencePrice: null,
+    referenceSource: 'pending',
+    exchanges: exchange ? [exchange] : [],
+    exchangeListings: [],
+    primaryExchange: exchange,
+    liquidity: 'unknown',
+    liquidityBasis: 'pending',
+    vol24hUsd: null,
+    dataStatus: 'loading',
+    liveDataAvailable: false,
+    dataWarning: 'Loading instrument details from the catalogue...',
+    sources: ['pending'],
+    listedAt: null,
+    rank: null,
+  };
+}
+
+function instrumentToPair(inst: InstrumentRecord): PairInfo {
+  const demoBase = Number.isFinite(inst.demoBase) ? Number(inst.demoBase) : 0;
+  const market: 'forex' | 'crypto' = inst.market === 'crypto' ? 'crypto' : 'forex';
+  return {
+    symbol: inst.symbol,
+    base: inst.base,
+    quote: inst.quote,
+    group: inst.group || (market === 'crypto' ? 'crypto' : 'major'),
+    category: inst.category || inst.group,
+    market,
+    digits: Number.isFinite(inst.digits) ? inst.digits : market === 'crypto' ? 4 : 5,
+    pipSize: Number.isFinite(inst.pipSize) && inst.pipSize > 0 ? inst.pipSize : market === 'crypto' ? 0.01 : 0.0001,
+    demoBase,
+    name: inst.name || inst.symbol,
+    referencePrice: inst.referencePrice ?? null,
+    referenceSource: inst.referenceSource || 'unknown',
+    exchanges: Array.isArray(inst.exchanges) ? inst.exchanges : [],
+    exchangeListings: Array.isArray(inst.exchangeListings) ? inst.exchangeListings : [],
+    primaryExchange: inst.primaryExchange ?? null,
+    liquidity: inst.liquidity || 'unknown',
+    liquidityBasis: inst.liquidityBasis || '',
+    vol24hUsd: inst.vol24hUsd ?? null,
+    dataStatus: inst.dataStatus || 'unavailable',
+    liveDataAvailable: Boolean(inst.liveDataAvailable),
+    dataWarning: inst.dataWarning ?? null,
+    sources: Array.isArray(inst.sources) ? inst.sources : [],
+    listedAt: inst.listedAt ?? null,
+    rank: inst.rank ?? null,
+  };
+}
 
 export interface QuoteState {
   source: 'DEMO' | 'LIVE';
@@ -74,7 +191,15 @@ export interface AlertRule {
 interface AppState {
   symbol: string;
   setSymbol: (s: string) => void;
+  exchange: string | null;
+  setExchange: (ex: string | null) => void;
+  setInstrument: (symbol: string, exchange?: string | null) => void;
   pair: PairInfo;
+  instrument: InstrumentRecord;
+  catalog: InstrumentCatalog;
+  catalogLoading: boolean;
+  catalogError: string | null;
+  refreshCatalog: () => void;
   timeframe: TimeframeId;
   setTimeframe: (t: TimeframeId) => void;
   status: MarketStatus | null;
@@ -113,6 +238,7 @@ const DEFAULT_SETTINGS: Settings = {
 const LS_SETTINGS = 'rmta.settings.v1';
 const LS_JOURNAL = 'rmta.journal.v1';
 const LS_ALERTS = 'rmta.alerts.v1';
+const LS_SELECTION = 'rmta.selection.v2';
 
 function readLS<T>(key: string, fallback: T): T {
   try {
