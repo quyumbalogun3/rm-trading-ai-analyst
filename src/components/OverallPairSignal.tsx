@@ -6,8 +6,13 @@
 
 import { ActionBadge, Card, DemoFlag, ErrorBox, Spinner, fmt } from './ui';
 import { useApp } from '../state/AppContext';
-import { useOverallPairSignal } from '../hooks/useOverallPairSignal';
+import { useOverallPairSignal, type OverallPairSignalState } from '../hooks/useOverallPairSignal';
 import type { OverallStrategyResult } from '../engine/overallSignal';
+import { buildTradeDecision } from '../engine/tradeDecision';
+
+type SignalState = Pick<OverallPairSignalState, 'signal' | 'loading' | 'error' | 'reload'>;\n\nfunction SourceTag({ live, label }: { live: boolean; label?: string }) {
+  return <span className={`source-tag ${live ? 'live' : 'demo'}`}>{label ?? (live ? 'LIVE' : 'DEMO')}</span>;
+}
 
 function StrategyRows({ items }: { items: OverallStrategyResult[] }) {
   return (
@@ -19,6 +24,7 @@ function StrategyRows({ items }: { items: OverallStrategyResult[] }) {
           </span>
           <span className="ops-strategy-meta">
             <ActionBadge action={it.action} size="sm" />
+            <SourceTag live={Boolean(it.isLive && it.source === 'LIVE')} label={it.isLive && it.source === 'LIVE' ? 'LIVE' : it.source === 'UNAVAILABLE' ? 'UNAVAILABLE' : 'DEMO'} />
             <span className="mute small">
               {it.confidence}%{it.riskReward !== null ? ` · ${fmt(it.riskReward, 2)}R` : ''}
             </span>
@@ -30,10 +36,11 @@ function StrategyRows({ items }: { items: OverallStrategyResult[] }) {
   );
 }
 
-export default function OverallPairSignal({ compact = false }: { compact?: boolean }) {
+export function OverallPairSignalPanel({ compact = false, state }: { compact?: boolean; state: SignalState }) {
   const { pair } = useApp();
-  const { signal, loading, error, reload } = useOverallPairSignal();
+  const { signal, loading, error, reload } = state;
   const digits = pair.digits;
+  const decision = signal ? buildTradeDecision(signal) : null;
 
   return (
     <div className={`ops-panel ${compact ? 'ops-compact' : ''}`} data-testid="overall-signal">
@@ -41,17 +48,17 @@ export default function OverallPairSignal({ compact = false }: { compact?: boole
         className="ops-card"
         title={
           <span className="ops-title">
-            <span className="ops-mark">RM</span> OVERALL PAIR SIGNAL
+            <span className="ops-mark">RM</span> OVERALL TRADE DECISION
           </span>
         }
         subtitle={
           signal
             ? `${signal.symbol}${signal.exchange ? ` · ${signal.exchange.toUpperCase()}` : ''} · ${signal.timeframe} · all ${signal.strategies.length} strategies analysed independently`
-            : 'One verdict from every registered strategy on the selected pair'
+            : 'One validated BUY / SELL / WAIT decision from every registered strategy on the selected pair'
         }
         right={
           <div className="row ops-head-actions">
-            <DemoFlag isLive={signal?.dataStatus === 'LIVE'} source={signal?.dataStatus === 'LIVE' ? 'live' : 'demo'} />
+            <DemoFlag isLive={decision?.liveReady} source={decision?.liveReady ? 'live' : 'demo'} />
             <button type="button" className="btn btn-ghost btn-sm" onClick={reload}>
               Re-run analysis
             </button>
@@ -80,11 +87,120 @@ export default function OverallPairSignal({ compact = false }: { compact?: boole
               </div>
             )}
 
+            {decision && (
+              <section
+                className={`decision-panel decision-${decision.action.toLowerCase()}`}
+                data-testid="overall-trade-decision"
+                aria-label="RM Overall Trade Decision"
+              >
+                <div className="decision-head">
+                  <div className="decision-kicker">RM OVERALL PAIR SIGNAL · DECISION</div>
+                  <div className="decision-top">
+                    <ActionBadge action={decision.action} size="lg" />
+                    <div className="decision-id">
+                      <div className="decision-pair">
+                        {decision.symbol}
+                        {decision.exchange ? ` · ${decision.exchange.toUpperCase()}` : ''} · {decision.timeframe}
+                      </div>
+                      <div className="small mute decision-meta">
+                        <DemoFlag isLive={decision.liveReady} source={decision.liveReady ? 'live' : 'demo'} />
+                        <span>Confidence {decision.confidence}%</span>
+                        <span>Condition: {decision.marketCondition}</span>
+                        <span>Latest candle: {decision.latestCandleAt ?? 'unavailable'}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {decision.levels ? (
+                  <div className="decision-levels" data-testid="trade-decision-levels">
+                    <h4 className="ops-section-title">Validated trade levels · {decision.action}</h4>
+                    <div className="trade-grid">
+                      <div className="trade-cell tone-gold">
+                        <span>Entry</span>
+                        <b>{fmt(decision.levels.entry, digits)}</b>
+                      </div>
+                      <div className="trade-cell tone-bad">
+                        <span>Stop Loss</span>
+                        <b>{fmt(decision.levels.stopLoss, digits)}</b>
+                      </div>
+                      <div className="trade-cell tone-good">
+                        <span>TP1</span>
+                        <b>{fmt(decision.levels.tp1, digits)}</b>
+                      </div>
+                      <div className="trade-cell tone-good">
+                        <span>TP2</span>
+                        <b>{fmt(decision.levels.tp2, digits)}</b>
+                      </div>
+                      <div className="trade-cell tone-good">
+                        <span>TP3</span>
+                        <b>{fmt(decision.levels.tp3, digits)}</b>
+                      </div>
+                      <div className="trade-cell tone-blue">
+                        <span>Risk : Reward</span>
+                        <b>{decision.levels.riskReward.toFixed(2)} R</b>
+                      </div>
+                    </div>
+                    <p className="small mute ops-level-note">
+                      Directional validation passed:{
+                        decision.action === 'BUY'
+                          ? ' Stop Loss < Entry < TP1 < TP2 < TP3.'
+                          : ' Stop Loss > Entry > TP1 > TP2 > TP3.'
+                      }{' '}
+                      {decision.supportingStrategies.length > 0
+                        ? `Supported by ${decision.supportingStrategies.slice(0, 5).join(', ')}${decision.supportingStrategies.length > 5 ? ` +${decision.supportingStrategies.length - 5} more` : ''}.`
+                        : ''}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="decision-wait" data-testid="trade-decision-wait">
+                    <div className="notice notice-tight">
+                      <span aria-hidden>⏳</span>
+                      <span>
+                        <strong>{decision.action}.</strong>{' '}
+                        {decision.blockReason ??
+                          'The evidence is insufficient or conflicting. No Entry, Stop Loss or Take Profit levels are invented.'}
+                      </span>
+                    </div>
+                    {decision.missingConfirmations.length > 0 && (
+                      <div className="decision-list-block">
+                        <h4 className="ops-section-title">What confirmation is missing</h4>
+                        <ul className="reason-list">
+                          {decision.missingConfirmations.map((line, i) => (
+                            <li key={i}>{line}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    {decision.whatChangesDecision.length > 0 && (
+                      <div className="decision-list-block">
+                        <h4 className="ops-section-title">What price action would change the decision</h4>
+                        <ul className="reason-list">
+                          {decision.whatChangesDecision.map((line, i) => (
+                            <li key={i}>{line}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="decision-reasons">
+                  <h4 className="ops-section-title">Why RM selected {decision.action}</h4>
+                  <ul className="reason-list">
+                    {decision.explanation.slice(0, 5).map((line, i) => (
+                      <li key={i}>{line}</li>
+                    ))}
+                  </ul>
+                </div>
+              </section>
+            )}
+
             <div className="ops-verdict">
               <div className="ops-verdict-left">
                 <ActionBadge action={signal.signal} size="lg" />
                 <div>
-                  <div className="ops-verdict-label">OVERALL VERDICT · {signal.timeframe}</div>
+                  <div className="ops-verdict-label">RM OVERALL PAIR SIGNAL · {signal.timeframe}</div>
                   <div className="small mute">
                     {signal.valid
                       ? `${signal.counts.buy + signal.counts.sell} directional votes out of ${signal.strategies.length} strategies · condition: ${signal.marketCondition}`
@@ -242,13 +358,17 @@ export default function OverallPairSignal({ compact = false }: { compact?: boole
                             : 'unconfirmed directional bias'
                           : 'neutral';
                     return (
-                      <div key={row.timeframe} className={`ops-tf-row stance-${row.stance}`}>
+                      <div key={row.timeframe} className={`ops-tf-row stance-${row.stance}`} data-source={row.source ?? 'DEMO'}>
                         <div className="ops-tf-top">
                           <b>{row.timeframe}</b>
                           <ActionBadge action={row.signal} size="sm" />
                         </div>
                         <div className="ops-tf-meta small mute">
                           {row.confidence}% · weight ×{row.weight} · {row.condition}
+                        </div>
+                        <div className="ops-tf-meta small mute">
+                          <SourceTag live={Boolean(row.isLive && row.source === 'LIVE')} label={row.isLive && row.source === 'LIVE' ? 'LIVE' : row.source === 'UNAVAILABLE' ? 'UNAVAILABLE' : 'DEMO'} />
+                          {' '}· Latest {row.latestCandleAt ?? '—'}
                         </div>
                         <div className={`ops-tf-stance small stance-${row.stance}`}>{stanceLabel}</div>
                       </div>
@@ -303,6 +423,10 @@ export default function OverallPairSignal({ compact = false }: { compact?: boole
                       {it.category} · confidence {it.confidence}% · {it.condition}
                       {it.excludedReason ? ` · excluded: ${it.excludedReason}` : ` · weight ${it.weight.toFixed(2)}`}
                     </div>
+                    <div className="small mute">
+                      <SourceTag live={Boolean(it.isLive && it.source === 'LIVE')} label={it.isLive && it.source === 'LIVE' ? 'LIVE' : it.source === 'UNAVAILABLE' ? 'UNAVAILABLE' : 'DEMO'} />
+                      {' '}· Latest candle {it.latestCandleAt ?? '—'} · {it.candleCount ?? 0} candles
+                    </div>
                     <div className="small ops-all-reason">{it.reasons[0]}</div>
                   </div>
                 ))}
@@ -313,4 +437,9 @@ export default function OverallPairSignal({ compact = false }: { compact?: boole
       </Card>
     </div>
   );
+}
+
+export default function OverallPairSignal({ compact = false }: { compact?: boolean }) {
+  const state = useOverallPairSignal();
+  return <OverallPairSignalPanel compact={compact} state={state} />;
 }
