@@ -37,11 +37,23 @@ export const PAIRS = [
   { symbol: 'USD/PLN', base: 'USD', quote: 'PLN', group: 'exotic', digits: 4, pipSize: 0.0001, demoBase: 3.9850, name: 'US Dollar / Polish Zloty' },
   { symbol: 'EUR/TRY', base: 'EUR', quote: 'TRY', group: 'exotic', digits: 4, pipSize: 0.0001, demoBase: 35.21, name: 'Euro / Turkish Lira' },
   { symbol: 'GBP/ZAR', base: 'GBP', quote: 'ZAR', group: 'exotic', digits: 4, pipSize: 0.0001, demoBase: 23.41, name: 'British Pound / South African Rand' },
+
+  // ---------------------------- CRYPTO ----------------------------
+  // Deterministic demo series only — never live crypto quotes.
+  { symbol: 'BTC/USD', base: 'BTC', quote: 'USD', group: 'crypto', digits: 2, pipSize: 1, demoBase: 67500, name: 'Bitcoin / US Dollar' },
+  { symbol: 'ETH/USD', base: 'ETH', quote: 'USD', group: 'crypto', digits: 2, pipSize: 1, demoBase: 3520, name: 'Ethereum / US Dollar' },
+  { symbol: 'SOL/USD', base: 'SOL', quote: 'USD', group: 'crypto', digits: 2, pipSize: 0.1, demoBase: 168.4, name: 'Solana / US Dollar' },
+  { symbol: 'XRP/USD', base: 'XRP', quote: 'USD', group: 'crypto', digits: 4, pipSize: 0.01, demoBase: 0.6124, name: 'XRP / US Dollar' },
+  { symbol: 'BNB/USD', base: 'BNB', quote: 'USD', group: 'crypto', digits: 2, pipSize: 1, demoBase: 585.2, name: 'BNB / US Dollar' },
+  { symbol: 'DOGE/USD', base: 'DOGE', quote: 'USD', group: 'crypto', digits: 4, pipSize: 0.01, demoBase: 0.1487, name: 'Dogecoin / US Dollar' },
+  { symbol: 'ADA/USD', base: 'ADA', quote: 'USD', group: 'crypto', digits: 4, pipSize: 0.01, demoBase: 0.4512, name: 'Cardano / US Dollar' },
+  { symbol: 'AVAX/USD', base: 'AVAX', quote: 'USD', group: 'crypto', digits: 2, pipSize: 0.1, demoBase: 36.25, name: 'Avalanche / US Dollar' },
 ];
 
 export const MAJOR_SYMBOLS = ['EUR/USD', 'GBP/USD', 'USD/JPY', 'AUD/USD', 'USD/CAD', 'NZD/USD'];
 export const FEATURED_SYMBOLS = MAJOR_SYMBOLS;
-export const GROUP_LABELS = { major: 'Major Pairs', minor: 'Minor Pairs', exotic: 'Exotic Pairs' };
+export const CRYPTO_SYMBOLS = ['BTC/USD', 'ETH/USD', 'SOL/USD', 'XRP/USD', 'BNB/USD', 'DOGE/USD', 'ADA/USD', 'AVAX/USD'];
+export const GROUP_LABELS = { major: 'Major Pairs', minor: 'Minor Pairs', exotic: 'Exotic Pairs', crypto: 'Crypto Pairs' };
 
 export function getPair(symbol) {
   return PAIRS.find((p) => p.symbol === symbol) || null;

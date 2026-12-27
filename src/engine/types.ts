@@ -60,7 +60,35 @@ export interface ChartLevels {
   entry?: MaybeNum;
   stopLoss?: MaybeNum;
   takeProfit?: MaybeNum;
+  tp1?: MaybeNum;
+  tp2?: MaybeNum;
+  tp3?: MaybeNum;
   direction?: Direction;
+}
+
+/** Strategy-relevant market structure drawn directly on the chart. */
+export type ChartStructureKind =
+  | 'support'
+  | 'resistance'
+  | 'supply'
+  | 'demand'
+  | 'order_block'
+  | 'fvg'
+  | 'bos'
+  | 'choch'
+  | 'liquidity_sweep';
+
+export interface ChartStructure {
+  id: string;
+  kind: ChartStructureKind;
+  /** Price bounds of the zone / level (low === high for a line). */
+  low: number;
+  high: number;
+  /** Candle index range covered by the drawing. */
+  startIndex: number;
+  endIndex: number;
+  label: string;
+  bias?: 'bullish' | 'bearish' | 'neutral';
 }
 
 export interface PreparedStrategy {
@@ -88,7 +116,7 @@ export interface StrategyDefinition {
   prepare(candles: Candle[]): PreparedStrategy;
 }
 
-export type PairGroup = 'major' | 'minor' | 'exotic';
+export type PairGroup = 'major' | 'minor' | 'exotic' | 'crypto';
 
 export interface PairInfo {
   symbol: string;
