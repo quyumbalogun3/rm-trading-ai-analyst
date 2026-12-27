@@ -13,7 +13,7 @@ import { generateDemoCandles, summarizeDemoQuote, hashString } from './demoMarke
 import { PAIRS, getPair } from '../shared/pairs.js';
 import { TIMEFRAME_IDS, getTimeframe } from '../shared/timeframes.js';
 import { providerStatus, liveDataNotice } from './providers.js';
-import { getCatalog, getCatalogSync, resolveInstrument, catalogMeta } from './instruments.js';
+import { getCatalog, getCatalogSync, resolveInstrument, catalogMeta, resolveExchangeForInstrument } from './instruments.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -91,7 +91,7 @@ app.get('/api/pairs', (req, res) => {
 async function candlesHandler(req, res, next) {
   const symbol = String(req.query.symbol || '').toUpperCase().trim();
   const timeframe = String(req.query.timeframe || 'H1').toUpperCase().trim();
-  const exchangeRaw = String(req.query.exchange || '').toUpperCase().trim();
+  const exchangeRaw = String(req.query.exchange || '').trim();
   const rawCount = Number(req.query.limit || req.query.count || 420);
   const count = Number.isFinite(rawCount) ? Math.max(60, Math.min(1200, Math.floor(rawCount))) : 420;
 
@@ -103,17 +103,15 @@ async function candlesHandler(req, res, next) {
     if (!instrument) {
       return res.status(400).json({ error: 'unknown_symbol', message: `Symbol ${symbol || '(empty)'} is not in the instrument catalogue.` });
     }
-    let exchange = null;
-    if (instrument.market === 'crypto' && Array.isArray(instrument.exchanges) && instrument.exchanges.length > 0) {
-      if (exchangeRaw && !instrument.exchanges.includes(exchangeRaw)) {
-        return res.status(400).json({
-          error: 'unknown_exchange',
-          message: `${exchangeRaw} does not list ${instrument.symbol}. Available exchanges: ${instrument.exchanges.join(', ')}.`,
-          exchanges: instrument.exchanges,
-        });
-      }
-      exchange = exchangeRaw || instrument.primaryExchange || instrument.exchanges[0] || null;
+    const exchangeCheck = resolveExchangeForInstrument(instrument, exchangeRaw);
+    if (!exchangeCheck.valid) {
+      return res.status(400).json({
+        error: 'unknown_exchange',
+        message: `${exchangeRaw.toUpperCase()} does not list ${instrument.symbol}. Available exchanges: ${exchangeCheck.available.join(', ')}.`,
+        exchanges: exchangeCheck.available,
+      });
     }
+    const exchange = exchangeCheck.exchange;
     if (instrument.dataStatus === 'unavailable' || !Number.isFinite(instrument.demoBase) || instrument.demoBase <= 0) {
       return res.status(409).json({
         error: 'instrument_data_unavailable',
@@ -144,23 +142,21 @@ app.get('/api/candles', candlesHandler);
 
 app.get('/api/quote', async (req, res, next) => {
   const symbol = String(req.query.symbol || '').toUpperCase().trim();
-  const exchangeRaw = String(req.query.exchange || '').toUpperCase().trim();
+  const exchangeRaw = String(req.query.exchange || '').trim();
   try {
     const instrument = await resolveInstrument(symbol);
     if (!instrument) {
       return res.status(400).json({ error: 'unknown_symbol', message: `Symbol ${symbol || '(empty)'} is not in the instrument catalogue.` });
     }
-    let exchange = null;
-    if (instrument.market === 'crypto' && Array.isArray(instrument.exchanges) && instrument.exchanges.length > 0) {
-      if (exchangeRaw && !instrument.exchanges.includes(exchangeRaw)) {
-        return res.status(400).json({
-          error: 'unknown_exchange',
-          message: `${exchangeRaw} does not list ${instrument.symbol}. Available exchanges: ${instrument.exchanges.join(', ')}.`,
-          exchanges: instrument.exchanges,
-        });
-      }
-      exchange = exchangeRaw || instrument.primaryExchange || instrument.exchanges[0] || null;
+    const exchangeCheck = resolveExchangeForInstrument(instrument, exchangeRaw);
+    if (!exchangeCheck.valid) {
+      return res.status(400).json({
+        error: 'unknown_exchange',
+        message: `${exchangeRaw.toUpperCase()} does not list ${instrument.symbol}. Available exchanges: ${exchangeCheck.available.join(', ')}.`,
+        exchanges: exchangeCheck.available,
+      });
     }
+    const exchange = exchangeCheck.exchange;
     if (instrument.dataStatus === 'unavailable' || !Number.isFinite(instrument.demoBase) || instrument.demoBase <= 0) {
       return res.status(409).json({
         error: 'instrument_data_unavailable',
