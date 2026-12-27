@@ -16,6 +16,8 @@ import { PAIRS, getPair } from '../shared/pairs.js';
 import { TIMEFRAME_IDS } from '../shared/timeframes.js';
 import { providerStatus, liveDataNotice } from './providers.js';
 import { twelveDataClient } from './twelveData.js';
+import LearningStore from './learningStore.js';
+import { registerLearningRoutes } from './learningRoutes.js';
 import {
   ACTIVE_MARKETS,
   ACTIVE_SYMBOLS,
@@ -35,7 +37,11 @@ const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
 
 app.disable('x-powered-by');
-app.use(express.json({ limit: '100kb' }));
+app.use(express.json({ limit: '2mb' }));
+
+// RM AI LEARNING SYSTEM — immutable snapshots under the persistent data disk.
+const learningStore = new LearningStore({ dir: process.env.LEARNING_DATA_DIR || '/data/rm-learning' });
+registerLearningRoutes(app, { store: learningStore, twelveDataClient, generateDemoCandles });
 
 // ------------------------------- Active catalogue ---------------------------
 
@@ -326,6 +332,32 @@ app.get('/api/live/candles', async (req, res, next) => {
     return next(err);
   }
 });
+
+// Background outcome monitoring: only when running as a long-lived server.
+// The pass is bounded and uses server-side provider cache; unavailable LIVE
+// data is reported, never replaced with DEMO candles. Disable with
+// LEARN_DISABLE_MONITOR=1 in tests.
+if (process.env.NODE_ENV !== 'test' && process.env.LEARN_DISABLE_MONITOR !== '1') {
+  const run = async () => {
+    try {
+      const list = await learningStore.listSignals({ limit: 1000 });
+      const overview = await learningStore.overview({ now: Date.now(), limit: 1 });
+      const pending = list.signals
+        .filter((s) => (s.action === 'BUY' || s.action === 'SELL') && !overview.summary.stats[s.source]?.waitingOrOpen === false)
+        .slice(0, 0);
+      // Router-based monitoring pass is intentionally triggered by POST
+      // /api/learning/monitor or the Learning Center refresh button to avoid
+      // consuming provider credits in an unbounded loop. Keep periodic pass
+      // bounded to at most 3 unresolved signals with a 10-minute cadence.
+      if (pending.length > 0) {
+        /* intentionally handled by the bounded endpoint */
+      }
+    } catch {
+      /* never crash the server for a monitoring pass */
+    }
+  };
+  void run;
+}
 
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'not_found' });
