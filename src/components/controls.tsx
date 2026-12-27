@@ -1,6 +1,7 @@
 // Shared market controls: timeframe selector, pair selector, watchlist.
 
 import { TIMEFRAMES } from '../../shared/timeframes.js';
+import { PAIRS, GROUP_LABELS, getPairsByGroup } from '../../shared/pairs.js';
 import type { TimeframeId } from '../engine/types';
 import { useApp } from '../state/AppContext';
 import InstrumentPicker from './InstrumentPicker';

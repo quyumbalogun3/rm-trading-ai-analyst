@@ -12,7 +12,7 @@ import { runBacktest } from '../engine/backtest';
 import type { TimeframeId } from '../engine/types';
 
 export default function Backtest() {
-  const { symbol, setSymbol, setInstrument, exchange, pair, timeframe, setTimeframe, candles, candlesLoading, status } = useApp();
+  const { symbol, setInstrument, exchange, pair, timeframe, setTimeframe, candles, candlesLoading, status } = useApp();
   const [strategyId, setStrategyId] = useState(STRATEGIES[0].id);
   const [spreadPips, setSpreadPips] = useState(pair.group === 'exotic' ? 2.5 : 1.0);
   const [maxBars, setMaxBars] = useState(60);

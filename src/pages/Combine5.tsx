@@ -85,7 +85,7 @@ function IndividualCard({ item, digits }: { item: CombinedItem; digits: number }
 }
 
 export default function Combine5() {
-  const { symbol, setSymbol, setInstrument, exchange, pair, timeframe, setTimeframe, candles, candlesLoading, candlesError, reloadCandles, status } =
+  const { symbol, setInstrument, exchange, pair, timeframe, setTimeframe, candles, candlesLoading, candlesError, reloadCandles, status } =
     useApp();
   const [picked, setPicked] = useState<string[]>(FIRST_FIVE);
   const [analysed, setAnalysed] = useState(false);

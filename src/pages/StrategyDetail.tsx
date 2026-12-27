@@ -87,7 +87,7 @@ function AnalysisLevels({ setup, levels, digits }: { setup: ReturnType<typeof ru
 export default function StrategyDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { symbol, setSymbol, setInstrument, exchange, pair, timeframe, setTimeframe, candles, candlesLoading, candlesError, reloadCandles, status } = useApp();
+  const { symbol, setInstrument, exchange, pair, timeframe, setTimeframe, candles, candlesLoading, candlesError, reloadCandles, status } = useApp();
   const [drawingsOn, setDrawingsOn] = useState(true);
   const [mode, setMode] = useState<ViewMode>('single');
   const [byTf, setByTf] = useState<Partial<Record<TimeframeId, Candle[]>>>({});

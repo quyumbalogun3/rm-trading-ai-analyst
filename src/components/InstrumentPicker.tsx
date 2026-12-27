@@ -7,7 +7,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../state/AppContext';
 import type { InstrumentRecord } from '../api/client';
-// @ts-expect-error shared JS module without TS declarations
 import { filterInstruments } from '../../shared/instrumentFilter.js';
 
 const ROW_H = 84;

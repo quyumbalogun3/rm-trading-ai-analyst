@@ -24,7 +24,7 @@ const OVERLAYS: { key: IndicatorKey; label: string }[] = [
 ];
 
 export default function LiveChart() {
-  const { symbol, setSymbol, setInstrument, exchange, pair, timeframe, setTimeframe, candles, candlesLoading, candlesError, reloadCandles, status } = useApp();
+  const { symbol, setInstrument, exchange, pair, timeframe, setTimeframe, candles, candlesLoading, candlesError, reloadCandles, status } = useApp();
   const [overlays, setOverlays] = useState<IndicatorKey[]>(() => defaultOverlays());
   const [strategyId, setStrategyId] = useState<string>('auto');
   const [showMarkers, setShowMarkers] = useState(true);

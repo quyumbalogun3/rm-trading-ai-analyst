@@ -4,7 +4,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useApp } from '../state/AppContext';
-// @ts-expect-error shared JS module without TS declarations
 import { filterInstruments } from '../../shared/instrumentFilter.js';
 
 interface NavItem {

@@ -143,7 +143,7 @@ export interface InstrumentCatalog {
   staticCount: number;
   dynamicCount: number;
   total: number;
-  categories: { id: string; label: string; count: number }[];
+  categories: { id: string; label: string; count: number; market?: 'forex' | 'crypto' }[];
   exchanges: ExchangeProviderStatus[];
   providers: ExchangeProviderStatus[];
   instruments: InstrumentRecord[];

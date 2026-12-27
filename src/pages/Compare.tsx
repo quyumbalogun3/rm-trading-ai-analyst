@@ -18,7 +18,7 @@ interface Row {
 }
 
 export default function Compare() {
-  const { symbol, setSymbol, setInstrument, exchange, pair, timeframe, setTimeframe, candles, candlesLoading, status } = useApp();
+  const { symbol, setInstrument, exchange, pair, timeframe, setTimeframe, candles, candlesLoading, status } = useApp();
   const [selected, setSelected] = useState<string[]>([]);
   const [topN, setTopN] = useState<number>(30);
   const [runKey, setRunKey] = useState(0);

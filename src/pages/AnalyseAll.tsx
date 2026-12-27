@@ -15,7 +15,7 @@ type SortKey = 'number' | 'confidence' | 'action';
 const ACTION_ORDER: Record<Action, number> = { BUY: 0, SELL: 1, WAIT: 2, CONSOLIDATION: 3, 'NO SETUP': 4 };
 
 export default function AnalyseAll() {
-  const { symbol, setSymbol, setInstrument, exchange, pair, timeframe, setTimeframe, candles, candlesLoading, candlesError, reloadCandles, status } = useApp();
+  const { symbol, setInstrument, exchange, pair, timeframe, setTimeframe, candles, candlesLoading, candlesError, reloadCandles, status } = useApp();
   const [filter, setFilter] = useState<'all' | Action>('all');
   const [sort, setSort] = useState<SortKey>('confidence');
 
