@@ -6,7 +6,7 @@
 // the same component accepts live candles once a provider adapter exists.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Candle, Direction, MaybeNum, Zone } from '../engine/types';
+import type { Candle, ChartStructure, Direction, MaybeNum, Zone } from '../engine/types';
 import { bollinger, ema, rollingVwap } from '../engine/indicators';
 
 export type IndicatorKey = 'ema20' | 'ema50' | 'ema200' | 'sma50' | 'vwap' | 'bollinger' | 'volume';
@@ -22,6 +22,9 @@ export interface ChartLevels {
   entry?: MaybeNum;
   stopLoss?: MaybeNum;
   takeProfit?: MaybeNum;
+  tp1?: MaybeNum;
+  tp2?: MaybeNum;
+  tp3?: MaybeNum;
   direction?: Direction;
 }
 
@@ -31,6 +34,7 @@ interface Props {
   levels?: ChartLevels | null;
   markers?: ChartMarker[];
   zones?: Zone[];
+  structures?: ChartStructure[];
   overlays?: IndicatorKey[];
   height?: number;
   timeframe?: string;
@@ -90,6 +94,7 @@ export default function CandleChart({
   levels = null,
   markers = [],
   zones = [],
+  structures = [],
   overlays = defaultOverlays(),
   height = 460,
   timeframe,
@@ -274,13 +279,18 @@ export default function CandleChart({
       addSeriesToRange(overlaySeries.bb.upper);
       addSeriesToRange(overlaySeries.bb.lower);
     }
-    const levelKeys: (keyof ChartLevels)[] = ['entry', 'stopLoss', 'takeProfit'];
+    const levelKeys: (keyof ChartLevels)[] = ['entry', 'stopLoss', 'takeProfit', 'tp1', 'tp2', 'tp3'];
     for (const k of levelKeys) {
       const v = levels?.[k];
       if (typeof v === 'number' && Number.isFinite(v)) {
         if (v < lo) lo = v;
         if (v > hi) hi = v;
       }
+    }
+    for (const s of structures) {
+      if (s.endIndex < start || s.startIndex >= end) continue;
+      if (Number.isFinite(s.low) && s.low < lo) lo = s.low;
+      if (Number.isFinite(s.high) && s.high > hi) hi = s.high;
     }
     if (!Number.isFinite(lo) || !Number.isFinite(hi)) {
       lo = 0;
@@ -371,6 +381,53 @@ export default function CandleChart({
         ctx.fillText(label, padL + 10, yTop);
       }
     }
+
+    // ---- strategy structures: boxes (zones, order blocks, FVG)
+    const structureColor = (s: ChartStructure): { fill: string; stroke: string; text: string } => {
+      const bias = s.bias ?? 'neutral';
+      if (s.kind === 'supply') return { fill: 'rgba(255, 93, 122, 0.10)', stroke: 'rgba(255, 93, 122, 0.55)', text: '#ffa0b3' };
+      if (s.kind === 'demand') return { fill: 'rgba(33, 201, 155, 0.10)', stroke: 'rgba(33, 201, 155, 0.55)', text: '#7ff0cd' };
+      if (s.kind === 'order_block') {
+        return bias === 'bullish'
+          ? { fill: 'rgba(98, 179, 255, 0.12)', stroke: 'rgba(98, 179, 255, 0.6)', text: '#a9d5ff' }
+          : { fill: 'rgba(255, 166, 87, 0.12)', stroke: 'rgba(255, 166, 87, 0.6)', text: '#ffc698' };
+      }
+      if (s.kind === 'fvg') {
+        return bias === 'bullish'
+          ? { fill: 'rgba(180, 140, 255, 0.10)', stroke: 'rgba(180, 140, 255, 0.55)', text: '#d3bcff' }
+          : { fill: 'rgba(255, 120, 190, 0.10)', stroke: 'rgba(255, 120, 190, 0.55)', text: '#ffb3d8' };
+      }
+      return { fill: 'rgba(242, 193, 78, 0.10)', stroke: 'rgba(242, 193, 78, 0.55)', text: '#f2d489' };
+    };
+    const visibleStructures = structures.filter((s) => s.endIndex >= start && s.startIndex < end);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(padL, priceTop, plotW, priceH);
+    ctx.clip();
+    ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    for (const s of visibleStructures) {
+      if (s.kind === 'bos' || s.kind === 'choch' || s.kind === 'liquidity_sweep') continue;
+      const x1 = Math.max(padL, xOf(Math.max(start, s.startIndex)) - barW / 2);
+      const x2 = Math.min(padL + plotW, xOf(Math.min(end - 1, s.endIndex)) + barW / 2);
+      if (x2 <= x1) continue;
+      const yTop = yOf(s.high);
+      const yBot = yOf(s.low);
+      const col = structureColor(s);
+      ctx.fillStyle = col.fill;
+      ctx.fillRect(x1, yTop, x2 - x1, Math.max(1.5, yBot - yTop));
+      ctx.strokeStyle = col.stroke;
+      ctx.lineWidth = 1;
+      ctx.setLineDash(s.kind === 'fvg' ? [3, 3] : []);
+      ctx.strokeRect(x1 + 0.5, yTop + 0.5, Math.max(1, x2 - x1 - 1), Math.max(1, yBot - yTop - 1));
+      ctx.setLineDash([]);
+      if (x2 - x1 > 38) {
+        ctx.fillStyle = col.text;
+        ctx.fillText(s.label, x1 + 4, yTop + 8);
+      }
+    }
+    ctx.restore();
 
     // ---- bollinger fill
     if (overlays.includes('bollinger') && overlaySeries.bb) {
@@ -474,6 +531,47 @@ export default function CandleChart({
     if (overlays.includes('ema20')) drawLine(overlaySeries.ema20, COLORS.ema20, 1.6);
     if (overlays.includes('vwap')) drawLine(overlaySeries.vwap, COLORS.vwap, 1.5, [6, 4]);
 
+    // ---- BOS / CHOCH / liquidity sweep lines
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(padL, priceTop, plotW, priceH);
+    ctx.clip();
+    ctx.font = 'bold 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    for (const s of visibleStructures) {
+      if (s.kind !== 'bos' && s.kind !== 'choch' && s.kind !== 'liquidity_sweep') continue;
+      const x1 = Math.max(padL, xOf(Math.max(start, s.startIndex + 1)));
+      const x2 = Math.min(padL + plotW, xOf(Math.min(end - 1, s.endIndex)));
+      if (x2 <= x1) continue;
+      const y = Math.min(priceBottom - 1, Math.max(priceTop + 1, yOf(s.low)));
+      const bullish = s.bias === 'bullish';
+      const col = s.kind === 'liquidity_sweep'
+        ? 'rgba(255, 166, 87, 0.85)'
+        : s.kind === 'choch'
+          ? 'rgba(242, 193, 78, 0.9)'
+          : bullish
+            ? COLORS.up
+            : COLORS.down;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = s.kind === 'liquidity_sweep' ? 1 : 1.3;
+      ctx.setLineDash(s.kind === 'liquidity_sweep' ? [2, 3] : s.kind === 'choch' ? [6, 3] : []);
+      ctx.beginPath();
+      ctx.moveTo(Math.round(x1) + 0.5, Math.round(y) + 0.5);
+      ctx.lineTo(Math.round(x2) + 0.5, Math.round(y) + 0.5);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const label = s.label;
+      const tw = ctx.measureText(label).width;
+      const lx = Math.min(x2 - tw - 4, x1 + 4);
+      const ly = Math.max(priceTop + 7, y - 8);
+      ctx.fillStyle = 'rgba(6, 14, 26, 0.86)';
+      ctx.fillRect(lx - 2, ly - 6.5, tw + 6, 13);
+      ctx.fillStyle = col;
+      ctx.fillText(label, lx + 1, ly);
+    }
+    ctx.restore();
+
     // ---- horizontal trade levels
     const drawLevel = (value: MaybeNum | undefined, color: string, label: string, dash: number[]) => {
       if (typeof value !== 'number' || !Number.isFinite(value)) return;
@@ -502,7 +600,14 @@ export default function CandleChart({
       ctx.fillStyle = '#04101f';
       ctx.fillText(value.toFixed(Math.max(2, Math.min(digits, 6))), padL + plotW + 7, y);
     };
-    drawLevel(levels?.takeProfit, COLORS.target, 'TP', [5, 4]);
+    const hasTpScale = typeof levels?.tp1 === 'number' || typeof levels?.tp2 === 'number' || typeof levels?.tp3 === 'number';
+    if (hasTpScale) {
+      drawLevel(levels?.tp3, 'rgba(33, 201, 155, 0.85)', 'TP3', [4, 4]);
+      drawLevel(levels?.tp2, COLORS.target, 'TP2', [5, 4]);
+      drawLevel(levels?.tp1, 'rgba(33, 201, 155, 0.65)', 'TP1', [6, 4]);
+    } else {
+      drawLevel(levels?.takeProfit, COLORS.target, 'TP', [5, 4]);
+    }
     drawLevel(levels?.entry, COLORS.entry, 'ENTRY', [7, 3]);
     drawLevel(levels?.stopLoss, COLORS.stop, 'SL', [5, 4]);
 
@@ -607,7 +712,7 @@ export default function CandleChart({
         ctx.fillText(l, tx + 8, ty + 6 + i * 15);
       });
     }
-  }, [candles, width, height, layout, view, overlays, overlaySeries, levels, markers, zones, hover, digits, timeframe]);
+  }, [candles, width, height, layout, view, overlays, overlaySeries, levels, markers, zones, structures, hover, digits, timeframe]);
 
   // ----------------------------- events ----------------------------------
   const onWheel = (e: React.WheelEvent<HTMLDivElement>) => {
