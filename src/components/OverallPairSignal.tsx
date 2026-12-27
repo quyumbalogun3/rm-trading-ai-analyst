@@ -441,7 +441,7 @@ export function OverallPairSignalPanel({ compact = false, state }: { compact?: b
   );
 }
 
-export default function OverallPairSignal({ compact = false }: { compact?: boolean }) {
-  const state = useOverallPairSignal();
-  return <OverallPairSignalPanel compact={compact} state={state} />;
+export default function OverallPairSignal({ compact = false, state }: { compact?: boolean; state?: SignalState }) {
+  const fallback = useOverallPairSignal();
+  return <OverallPairSignalPanel compact={compact} state={state ?? fallback} />;
 }

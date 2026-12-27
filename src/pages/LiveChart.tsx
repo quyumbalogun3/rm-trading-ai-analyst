@@ -67,7 +67,7 @@ export default function LiveChart() {
         levels: {
           entry: lv.entry,
           stopLoss: lv.stopLoss,
-          takeProfit: lv.takeProfit,
+          takeProfit: lv.tp1,
           tp1: lv.tp1,
           tp2: lv.tp2,
           tp3: lv.tp3,
