@@ -49,8 +49,8 @@ describe('three active markets only', () => {
       const results = runAllStrategies(STRATEGIES, payload.candles as never[]);
       expect(results).toHaveLength(30);
       for (const result of results) {
-        expect(['BUY', 'SELL', 'WAIT', 'CONSOLIDATION', 'NO SETUP']).toContain(result.result.action);
-        expect(result.id).toBeTruthy();
+        expect(['BUY', 'SELL', 'WAIT', 'CONSOLIDATION', 'NO SETUP']).toContain(result.setup.action);
+        expect(result.strategy.id).toBeTruthy();
       }
     }
   });
