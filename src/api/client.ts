@@ -113,6 +113,7 @@ export interface LearningSignalSummary {
   trade?: { entry: number; stopLoss: number; tp1: number; tp2: number; tp3: number; riskReward: number } | null;
   outcome?: LearningOutcome | null;
   investigationStatus?: string | null;
+  hasInvestigation?: boolean;
 }
 
 export interface LearningStats {

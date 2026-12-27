@@ -107,7 +107,7 @@ export default function LearningSignalDetailPage() {
             </div>
           )}
           <h4 className="learn-subhead">Why RM produced this verdict</h4>
-          <ul className="learn-reasons">{(sig.reasonLines || []).map((r: string, i: number) => <li key={i}>{r}</li>)}</ul>
+          <ul className="learn-reasons">{(sig.reasonLines || sig.reasons || []).map((r: string, i: number) => <li key={i}>{r}</li>)}</ul>
         </Card>
 
         <Card title="Final Outcome" subtitle={out ? `Evaluated ${dt(out.evaluatedAt)}` : 'Not monitored yet'}>
@@ -124,9 +124,9 @@ export default function LearningSignalDetailPage() {
               </div>
               <p className="mute small"><strong>Reason:</strong> {String(out.reason || '—')}</p>
               <div className="learn-kv">
-                <div><span>MFE</span><strong>{out.mfeR !== null && out.mfeR !== undefined ? `${n(out.mfeR, 3)}R` : '—'}</strong></div>
-                <div><span>MAE</span><strong>{out.maeR !== null && out.maeR !== undefined ? `${n(out.maeR, 3)}R` : '—'}</strong></div>
-                <div><span>Entry reached</span><strong>{dt(out.entryAtIso || out.entryAtIso)}</strong></div>
+                <div><span>MFE</span><strong>{(out.mfeR ?? out.maxFavorableExcursion) !== null && (out.mfeR ?? out.maxFavorableExcursion) !== undefined ? `${n(out.mfeR ?? out.maxFavorableExcursion, 3)}R` : '—'}</strong></div>
+                <div><span>MAE</span><strong>{(out.maeR ?? out.maxAdverseExcursion) !== null && (out.maeR ?? out.maxAdverseExcursion) !== undefined ? `${n(out.maeR ?? out.maxAdverseExcursion, 3)}R` : '—'}</strong></div>
+                <div><span>Trades observed</span><strong>{String(out.candlesObserved ?? '—')}</strong></div>
                 <div><span>Last monitored candle</span><strong>{dt(out.lastMonitoredCandleAtIso)}</strong></div>
               </div>
               <p className="mute small learn-note">Candle touches are used without inventing intra-candle order. A candle touching both stop-loss and an unconfirmed target is marked AMBIGUOUS.</p>
@@ -139,10 +139,10 @@ export default function LearningSignalDetailPage() {
         {!inv ? <Empty title="No completed investigation">Investigations are created when a setup fails, misses entry, expires or is ambiguous. Insufficient evidence leaves it UNRESOLVED.</Empty> : (
           <div className="learn-investigation">
             <div className="learn-kv">
-              <div><span>1 · Original prediction</span><strong>{String(inv.originalPrediction || `${sig.action} ${sig.symbol} ${sig.timeframe}`)}</strong></div>
-              <div><span>2 · Actual movement</span><strong>{String(inv.actualMovement || pretty(inv.outcomeAtInvestigation))}</strong></div>
-              <div><span>3 · What analysis expected</span><strong>{String(inv.expected || inv.expectedBehaviour || '—')}</strong></div>
-              <div><span>4 · What actually happened</span><strong>{String(inv.actual || inv.actualBehaviour || inv.actualMovement || '—')}</strong></div>
+              <div><span>1 · Original prediction</span><strong>{typeof inv.originalPrediction === 'object' ? String(inv.originalPrediction?.expected || `${sig.action} ${sig.symbol} ${sig.timeframe}`) : String(inv.originalPrediction || `${sig.action} ${sig.symbol} ${sig.timeframe}`)}</strong></div>
+              <div><span>2 · Actual movement</span><strong>{typeof inv.actualMarketMovement === 'object' ? String(inv.actualMarketMovement?.summary || pretty(inv.outcomeAtInvestigation)) : String(inv.actualMarketMovement || pretty(inv.outcomeAtInvestigation))}</strong></div>
+              <div><span>3 · What analysis expected</span><strong>{String(inv.whatWasExpected || inv.expected || inv.expectedBehaviour || '—')}</strong></div>
+              <div><span>4 · What actually happened</span><strong>{String(inv.whatActuallyHappened || inv.actual || inv.actualBehaviour || '—')}</strong></div>
               <div><span>5 · Possible reason</span><strong>{String(inv.possibleReason || 'UNRESOLVED — insufficient evidence')}</strong></div>
               <div><span>6 · Confidence in explanation</span><strong>{n(inv.confidenceInExplanation, 0)}%</strong></div>
             </div>
@@ -161,12 +161,13 @@ export default function LearningSignalDetailPage() {
 
       <Card title="Comparison With Previous Verified Setups" subtitle={String(history.basis || '')}>
         <div className="learn-kv">
-          <div><span>Similar prior setups</span><strong>{String(history.observations ?? history.matches ?? 0)}</strong></div>
+          <div><span>Similar prior signals found</span><strong>{String(history.similarSignalsFound ?? history.priorObservations ?? 0)}</strong></div>
+          <div><span>Verified prior outcomes</span><strong>{String(history.priorObservations ?? 0)}</strong></div>
           <div><span>Prior performance</span><strong>{history.winRate !== null && history.winRate !== undefined ? `${String(history.winRate)}% win · ${n(history.avgR, 3)}R` : 'Insufficient verified history'}</strong></div>
-          <div><span>Stronger / weaker confirmation</span><strong>{String(history.confirmationAssessment || history.assessment || '—')}</strong></div>
-          <div><span>Historical status</span><strong>{String(history.sampleAdequate === true ? 'Verified sample available' : 'Small sample — informational only')}</strong></div>
+          <div><span>Stronger / weaker confirmation</span><strong>{pretty(history.confirmationStrength || history.confirmationAssessment || '—')}</strong></div>
         </div>
-        {history.note && <p className="mute small learn-note">{String(history.note)}</p>}
+        {history.explanation && <p className="mute small learn-note">{String(history.explanation)}</p>}
+        {(history.commonMistakes || []).length > 0 && <p className="mute small"><strong>Repeated mistakes in similar setups:</strong> {(history.commonMistakes as Rec[]).map((m) => `${String(m.label)} ×${String(m.count)}`).join(' · ')}</p>}
         <p className="mute small">Historical performance informs analysis; it does not guarantee future results or force BUY/SELL.</p>
       </Card>
 
