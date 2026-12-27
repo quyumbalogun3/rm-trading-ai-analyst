@@ -114,7 +114,7 @@ function assertSlotReflects(
   expect(taggedMarkers.length).toBeLessThanOrEqual(3);
   for (const drawn of taggedMarkers) {
     expect(drawn.color).toBe(color);
-    expect(drawn.label).toMatch(new RegExp(`^${tag} (BUY|SELL)$`));
+    expect(drawn.label ?? '').toMatch(new RegExp(`^${tag} (BUY|SELL)$`));
     expect(recent.some((a) => markerKey(a) === markerKey(drawn))).toBe(true);
   }
   for (const a of recent) {
@@ -216,14 +216,14 @@ describe('Combine 5 Strategies', () => {
         expect(fresh.structures.some((a) => sameStructure(a, drawn))).toBe(true);
       }
       // Any tag used on the chart must belong to the current five strategies.
-      const activeTags = new Set(STRATEGY_TAGS.slice(0, 5));
+      const activeTags = new Set<string>(STRATEGY_TAGS.slice(0, 5));
       next.chart.levelSets.forEach((ls) => expect(activeTags.has(ls.tag)).toBe(true));
       next.chart.markers.forEach((m) => {
-        const t = m.label.slice(0, 2);
+        const t = (m.label ?? '').slice(0, 2);
         expect(activeTags.has(t)).toBe(true);
       });
       next.chart.structures.forEach((s) => {
-        const t = s.label.slice(0, 2);
+        const t = (s.label ?? '').slice(0, 2);
         expect(activeTags.has(t)).toBe(true);
       });
     }
