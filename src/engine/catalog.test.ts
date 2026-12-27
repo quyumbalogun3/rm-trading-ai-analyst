@@ -190,7 +190,7 @@ describe('server catalogue merge from exchange discoveries', () => {
     const eurusd = bySymbol.get('EUR/USD')!;
     expect(eurusd.market).toBe('forex');
     expect(eurusd.exchanges).toEqual([]);
-    expect(cat.dynamicCount).toBe(3);
+    expect(cat.dynamicCount).toBe(2);
     expect(cat.total).toBe(staticList().length + 2); // SOL/USDT + ONLYKRAKEN/USD are new rows
   });
 

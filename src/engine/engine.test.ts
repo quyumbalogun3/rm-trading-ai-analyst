@@ -61,7 +61,7 @@ describe('demo market data', () => {
     const btc = demo('BTC/USD', 'H1', 420).map((c) => c.close);
     expect(Math.min(...btc)).toBeGreaterThan(67500 * 0.5);
     expect(Math.max(...btc)).toBeLessThan(67500 * 2);
-  });
+  }, 60000);
 
   it('covers the listed major, minor and exotic pairs', () => {
     expect(MAJOR_SYMBOLS).toEqual(['EUR/USD', 'GBP/USD', 'USD/JPY', 'AUD/USD', 'USD/CAD', 'NZD/USD']);

@@ -163,6 +163,11 @@ describe('Combine 5 Strategies', () => {
   });
 
   it('changing any of the five strategies updates its analysis and chart drawings', () => {
+    // Freeze the clock inside both the Asian and London breakout windows so the
+    // session-based replacement strategies behave the same regardless of run time.
+    const realNow = Date.now;
+    Date.now = () => Date.parse('2026-12-27T10:30:00.000Z');
+    try {
     const series = demo('EUR/USD', 'H1', 300);
     const base = five();
     const replacements = [7, 16, 17, 18, 21].map((i) => STRATEGIES[i]);
@@ -226,6 +231,9 @@ describe('Combine 5 Strategies', () => {
         const t = (s.label ?? '').slice(0, 2);
         expect(activeTags.has(t)).toBe(true);
       });
+    }
+    } finally {
+      Date.now = realNow;
     }
   });
 
