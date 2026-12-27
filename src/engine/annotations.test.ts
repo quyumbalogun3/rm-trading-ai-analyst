@@ -134,7 +134,7 @@ describe('crypto instruments (demo data)', () => {
       expect(c.high).toBeGreaterThanOrEqual(Math.max(c.open, c.close));
       expect(c.low).toBeLessThanOrEqual(Math.min(c.open, c.close));
     }
-    const quote = summarizeDemoQuote('BTC/USD', payload.candles) as { source: string; isLive: boolean; last: number };
+    const quote = summarizeDemoQuote('BTC/USD') as { source: string; isLive: boolean; last: number };
     expect(quote.source).toBe('DEMO');
     expect(quote.isLive).toBe(false);
     expect(Number.isFinite(quote.last)).toBe(true);
