@@ -17,7 +17,7 @@ import {
   resolveCombinedDecision,
   resolveStrategyDecision,
 } from './decision';
-import type { StrategySetup } from './types';
+import type { Candle, StrategySetup } from './types';
 
 const buyLevels = { entry: 1.1, stopLoss: 1.095, tp1: 1.105, tp2: 1.11, tp3: 1.115 };
 const sellLevels = { entry: 1.1, stopLoss: 1.105, tp1: 1.095, tp2: 1.09, tp3: 1.085 };
@@ -26,7 +26,7 @@ function setup(overrides: Partial<StrategySetup>): StrategySetup {
   return {
     action: 'BUY',
     actionable: true,
-    direction: 'bullish',
+    direction: 'long',
     condition: 'confirmed',
     confidence: 80,
     entry: 1.1,
@@ -54,13 +54,13 @@ describe('final decision contract', () => {
     expect(buy.levels).toEqual({ ...buyLevels, riskReward: 3 });
 
     const sell = resolveStrategyDecision(
-      setup({ action: 'SELL', direction: 'bearish', entry: 1.1, stopLoss: 1.105, takeProfit: 1.085 }),
+      setup({ action: 'SELL', direction: 'short', entry: 1.1, stopLoss: 1.105, takeProfit: 1.085 }),
       sellLevels
     );
     expect(sell.decision).toBe('SELL');
     expect(sell.levels).toEqual({ ...sellLevels, riskReward: 3 });
 
-    const wrongSide = resolveStrategyDecision(setup({ action: 'SELL', direction: 'bearish' }), buyLevels);
+    const wrongSide = resolveStrategyDecision(setup({ action: 'SELL', direction: 'short' }), buyLevels);
     expect(wrongSide.decision).toBe('WAIT');
     expect(wrongSide.levels).toBeNull();
 
@@ -83,7 +83,7 @@ describe('final decision contract', () => {
 });
 
 describe.each(ACTIVE_MARKETS.map((m) => [m.symbol]))('three-market decision handling: %s', (symbol) => {
-  const candles = generateDemoCandles(symbol, 'H1', 260);
+  const candles = (generateDemoCandles(symbol, 'H1', 260) as { candles: Candle[] }).candles;
 
   it('runs all 30 strategies with strict BUY/SELL/WAIT output, evidence and gated levels', () => {
     expect(STRATEGIES).toHaveLength(30);
