@@ -482,7 +482,7 @@ export function buildStrategyAnnotations(
   const tf = meta?.timeframe;
   // Every drawing carries its originating strategy name and timeframe so the
   // chart labels and the UI can always identify where it came from.
-  const stamp = { strategy: strategy.name, ...(tf ? { timeframe: tf } : {}) };
+  const stamp = { strategy: strategy.name, strategyId: strategy.id, ...(tf ? { timeframe: tf } : {}) };
   const zones = plan.sr ? run.zones.map((z) => ({ ...z, ...stamp })) : [];
   const structures = detectStructures(candles, plan).map((s) => ({ ...s, ...stamp }));
   const markers = run.markers;

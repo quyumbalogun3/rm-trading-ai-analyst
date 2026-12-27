@@ -50,7 +50,8 @@ function assertSlotReflects(
   res: ReturnType<typeof analyzeFiveStrategies>,
   slot: number,
   strategy: StrategyDefinition,
-  series: Candle[]
+  series: Candle[],
+  timeframe = 'H1'
 ) {
   const tag = STRATEGY_TAGS[slot];
   const color = STRATEGY_COLORS[slot];
@@ -58,7 +59,7 @@ function assertSlotReflects(
 
   // --- calculation ---
   const freshRun = runStrategy(strategy, series);
-  const freshAnn = buildStrategyAnnotations(strategy, series, freshRun);
+  const freshAnn = buildStrategyAnnotations(strategy, series, freshRun, { timeframe });
   expect(item.error).toBeNull();
   expect(item.strategy.id).toBe(strategy.id);
   expect(item.tag).toBe(tag);

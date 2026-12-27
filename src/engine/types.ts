@@ -63,6 +63,8 @@ export interface Zone {
   timeframe?: string;
   /** Originating registered strategy name. */
   strategy?: string;
+  /** Originating strategy identifier. */
+  strategyId?: string;
 }
 
 export interface ChartLevels {
@@ -106,6 +108,8 @@ export interface ChartStructure {
   timeframe?: string;
   /** Originating registered strategy name. */
   strategy?: string;
+  /** Originating strategy identifier. */
+  strategyId?: string;
 }
 
 export interface PreparedStrategy {
