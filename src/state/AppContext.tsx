@@ -268,10 +268,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [journal, setJournal] = useState<JournalEntry[]>(() => readLSArray<JournalEntry>(LS_JOURNAL));
   const [alerts, setAlerts] = useState<AlertRule[]>(() => readLSArray<AlertRule>(LS_ALERTS));
 
-  const [symbol, setSymbol] = useState<string>(() => {
-    const s = readLS<Settings>(LS_SETTINGS, DEFAULT_SETTINGS).defaultSymbol;
-    return getPair(s) ? s : 'EUR/USD';
+  const [catalog, setCatalog] = useState<InstrumentCatalog>(FALLBACK_CATALOG);
+  const [catalogLoading, setCatalogLoading] = useState<boolean>(true);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+
+  const [selection, setSelection] = useState<{ symbol: string; exchange: string | null }>(() => {
+    const settings0 = readLS<Settings>(LS_SETTINGS, DEFAULT_SETTINGS);
+    const saved = readLS<{ symbol?: string; exchange?: string | null }>(LS_SELECTION, {});
+    const fallbackSymbol = getPair(settings0.defaultSymbol) ? settings0.defaultSymbol : 'EUR/USD';
+    const sym = typeof saved.symbol === 'string' && saved.symbol ? saved.symbol : fallbackSymbol;
+    const ex = typeof saved.exchange === 'string' && saved.exchange ? saved.exchange : null;
+    return { symbol: sym, exchange: ex };
   });
+  const { symbol, exchange } = selection;
+
   const [timeframe, setTimeframe] = useState<TimeframeId>(() => {
     const t = readLS<Settings>(LS_SETTINGS, DEFAULT_SETTINGS).defaultTimeframe;
     return t || 'H1';
@@ -285,7 +295,98 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [reloadTick, setReloadTick] = useState(0);
   const [quotes, setQuotes] = useState<Record<string, QuoteState>>({});
 
-  const pair = (getPair(symbol) ?? getPair('EUR/USD')) as PairInfo;
+  const instrument = useMemo<InstrumentRecord>(() => {
+    const found = catalog.instruments.find((i) => i.symbol === symbol);
+    if (found) return found;
+    const builtIn = FALLBACK_INSTRUMENTS.find((i) => i.symbol === symbol);
+    if (builtIn) return builtIn;
+    return placeholderInstrument(symbol, exchange);
+  }, [catalog, symbol, exchange]);
+
+  const pair = useMemo<PairInfo>(() => instrumentToPair(instrument), [instrument]);
+
+  const fetchCatalog = useCallback((force = false) => {
+    setCatalogLoading(true);
+    setCatalogError(null);
+    fetchInstruments(force)
+      .then((cat) => {
+        setCatalog(cat);
+        setCatalogLoading(false);
+      })
+      .catch((e: Error) => {
+        setCatalogError(e.message || 'Could not load the instrument catalogue');
+        setCatalogLoading(false);
+      });
+  }, []);
+
+  useEffect(() => {
+    fetchCatalog(false);
+  }, [fetchCatalog, reloadTick]);
+
+  const refreshCatalog = useCallback(() => fetchCatalog(true), [fetchCatalog]);
+
+  const setInstrument = useCallback(
+    (sym: string, ex?: string | null) => {
+      const nextSymbol = String(sym || '').toUpperCase().trim();
+      if (!nextSymbol) return;
+      setSelection((prev) => {
+        const found = catalog.instruments.find((i) => i.symbol === nextSymbol);
+        let nextExchange: string | null;
+        if (ex !== undefined) {
+          nextExchange = ex ? String(ex).toUpperCase() : null;
+        } else {
+          nextExchange =
+            found && found.market === 'crypto' && Array.isArray(found.exchanges) && found.exchanges.length > 0
+              ? found.primaryExchange || found.exchanges[0] || null
+              : null;
+        }
+        if (prev.symbol === nextSymbol && prev.exchange === nextExchange) return prev;
+        return { symbol: nextSymbol, exchange: nextExchange };
+      });
+    },
+    [catalog]
+  );
+
+  const setSymbol = useCallback((s: string) => setInstrument(s), [setInstrument]);
+
+  const setExchange = useCallback((ex: string | null) => {
+    setSelection((prev) => {
+      const next = ex ? String(ex).toUpperCase() : null;
+      if (prev.exchange === next) return prev;
+      return { ...prev, exchange: next };
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!catalog.source.includes('live-discovery')) return;
+    setSelection((prev) => {
+      const found = catalog.instruments.find((i) => i.symbol === prev.symbol);
+      if (!found) {
+        const defSym = readLS<Settings>(LS_SETTINGS, DEFAULT_SETTINGS).defaultSymbol;
+        const fallback =
+          catalog.instruments.find((i) => i.symbol === defSym) ||
+          catalog.instruments.find((i) => i.symbol === 'EUR/USD') ||
+          catalog.instruments[0];
+        if (!fallback) return prev;
+        return {
+          symbol: fallback.symbol,
+          exchange:
+            fallback.market === 'crypto' && fallback.exchanges?.length
+              ? fallback.primaryExchange || fallback.exchanges[0] || null
+              : null,
+        };
+      }
+      const listedExchanges = Array.isArray(found.exchanges) ? found.exchanges : [];
+      if (found.market === 'crypto' && listedExchanges.length > 0) {
+        const valid = prev.exchange && listedExchanges.includes(prev.exchange);
+        const nextEx = valid ? prev.exchange : found.primaryExchange || listedExchanges[0] || null;
+        if (nextEx !== prev.exchange) return { ...prev, exchange: nextEx };
+        return prev;
+      }
+      if (prev.exchange && !listedExchanges.includes(prev.exchange)) return { ...prev, exchange: null };
+      return prev;
+    });
+  }, [catalog]);
 
   // Persist slices
   useEffect(() => {
@@ -335,7 +436,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // Clear the previous pair's candles so the chart and strategy never run on
     // stale data from another symbol/timeframe while the new series loads.
     setCandles([]);
-    loadCandles(symbol, timeframe, 420, reloadTick > 0)
+    loadCandles(symbol, timeframe, 420, reloadTick > 0, exchange)
       .then((payload) => {
         if (!alive) return;
         setCandles(payload.candles);
@@ -349,16 +450,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => {
       alive = false;
     };
-  }, [symbol, timeframe, reloadTick]);
+  }, [symbol, timeframe, reloadTick, exchange]);
 
   const reloadCandles = useCallback(() => setReloadTick((t) => t + 1), []);
 
-  // Quotes for overview cards / watchlist
+  const catalogRef = useRef(catalog);
+  catalogRef.current = catalog;
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
+
+  // Quotes for overview cards / watchlist. Dynamic crypto listings use the
+  // selected exchange when the quote is for the active pair, otherwise the
+  // instrument's primary exchange.
   const ensureQuotes = useCallback((symbols: string[]) => {
     const missing = symbols.filter((s) => !quotes[s]);
     if (missing.length === 0) return;
     for (const sym of missing) {
-      fetchQuote(sym)
+      const inst = catalogRef.current.instruments.find((i) => i.symbol === sym);
+      const sel = selectionRef.current;
+      const ex =
+        inst && inst.market === 'crypto' && inst.exchanges?.length
+          ? sel.symbol === sym && sel.exchange && inst.exchanges.includes(sel.exchange)
+            ? sel.exchange
+            : inst.primaryExchange || inst.exchanges[0] || null
+          : null;
+      fetchQuote(sym, ex)
         .then((q: QuotePayload) => {
           setQuotes((prev) => ({
             ...prev,
@@ -456,19 +572,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
       localStorage.removeItem(LS_SETTINGS);
       localStorage.removeItem(LS_JOURNAL);
       localStorage.removeItem(LS_ALERTS);
+      localStorage.removeItem(LS_SELECTION);
     } catch {
       /* ignore */
     }
     setSettings(DEFAULT_SETTINGS);
     setJournal([]);
     setAlerts([]);
+    setSelection({ symbol: 'EUR/USD', exchange: null });
   }, []);
 
   const value = useMemo<AppState>(
     () => ({
       symbol,
       setSymbol,
+      exchange,
+      setExchange,
+      setInstrument,
       pair,
+      instrument,
+      catalog,
+      catalogLoading,
+      catalogError,
+      refreshCatalog,
       timeframe,
       setTimeframe,
       status,
@@ -492,7 +618,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }),
     [
       symbol,
+      setSymbol,
+      exchange,
+      setExchange,
+      setInstrument,
       pair,
+      instrument,
+      catalog,
+      catalogLoading,
+      catalogError,
+      refreshCatalog,
       timeframe,
       status,
       statusError,
