@@ -3,8 +3,9 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { PAIRS } from '../../shared/pairs.js';
 import { useApp } from '../state/AppContext';
+// @ts-expect-error shared JS module without TS declarations
+import { filterInstruments } from '../../shared/instrumentFilter.js';
 
 interface NavItem {
   to: string;
@@ -75,7 +76,7 @@ function Logo({ small = false }: { small?: boolean }) {
 }
 
 export default function Layout({ children }: { children: ReactNode }) {
-  const { symbol, setSymbol, status, statusError, settings, alerts } = useApp();
+  const { symbol, setInstrument, status, statusError, settings, alerts, catalog, catalogLoading } = useApp();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -107,17 +108,18 @@ export default function Layout({ children }: { children: ReactNode }) {
   }, [drawerOpen]);
 
   const matches = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const all = PAIRS as { symbol: string; name: string; group: string }[];
-    if (!q) return all.slice(0, 12);
-    return all.filter((p) => p.symbol.toLowerCase().includes(q) || p.name.toLowerCase().includes(q)).slice(0, 12);
-  }, [query]);
+    const q = query.trim();
+    const ranked = q
+      ? filterInstruments(catalog.instruments, { q, sort: 'relevance' })
+      : filterInstruments(catalog.instruments, { sort: 'rank' });
+    return (ranked || []).slice(0, 12);
+  }, [query, catalog.instruments]);
 
   const openCount = alerts.filter((a) => a.enabled && !a.triggeredAt).length;
   const live = Boolean(status?.liveConnected);
 
-  const pick = (s: string) => {
-    setSymbol(s);
+  const pick = (s: string, ex?: string | null) => {
+    setInstrument(s, ex);
     setSearchOpen(false);
     setQuery('');
     navigate('/chart');

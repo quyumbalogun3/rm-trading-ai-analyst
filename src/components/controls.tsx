@@ -1,8 +1,9 @@
 // Shared market controls: timeframe selector, pair selector, watchlist.
 
 import { TIMEFRAMES } from '../../shared/timeframes.js';
-import { PAIRS, GROUP_LABELS, getPairsByGroup } from '../../shared/pairs.js';
 import type { TimeframeId } from '../engine/types';
+import { useApp } from '../state/AppContext';
+import InstrumentPicker from './InstrumentPicker';
 
 export function TimeframeSelector({ value, onChange, allowAll = false }: { value: TimeframeId; onChange: (tf: TimeframeId) => void; allowAll?: boolean }) {
   return (
@@ -25,24 +26,51 @@ export function TimeframeSelector({ value, onChange, allowAll = false }: { value
   );
 }
 
-export function SymbolSelect({ value, onChange, label = 'Currency pair' }: { value: string; onChange: (s: string) => void; label?: string }) {
+export function SymbolSelect({
+  value,
+  onChange,
+  label = 'Currency pair',
+  exchange,
+  compact = false,
+}: {
+  value: string;
+  onChange: (s: string, ex?: string | null) => void;
+  label?: string;
+  exchange?: string | null;
+  compact?: boolean;
+}) {
+  return <InstrumentPicker value={value} exchange={exchange} onChange={onChange} label={label} compact={compact} />;
+}
+
+// Exchange / listing source for instruments that appear on multiple connected
+// exchanges. Analysis candles stay DEMO but are seeded per exchange listing.
+export function ExchangeSelect({ symbol }: { symbol?: string }) {
+  const { pair, exchange, setExchange } = useApp();
+  const target = symbol && symbol !== pair.symbol ? null : pair;
+  if (!target) return null;
+  const listings = Array.isArray(target.exchanges) ? target.exchanges : [];
+  if (target.market !== 'crypto' || listings.length === 0) return null;
+  const active = exchange && listings.includes(exchange) ? exchange : target.primaryExchange || listings[0];
+  const nameOf = (id: string) => (id === 'kraken' ? 'Kraken' : id === 'okx' ? 'OKX' : id.charAt(0).toUpperCase() + id.slice(1));
+  if (listings.length === 1) {
+    return (
+      <div className="exchange-note">
+        <span className="field-label">Exchange listing</span>
+        <span className="exchange-single">{nameOf(listings[0])}</span>
+      </div>
+    );
+  }
   return (
-    <label className="field">
-      <span className="field-label">{label}</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
-        {(['major', 'minor', 'exotic', 'crypto'] as const).map((g) => {
-          const pairs = getPairsByGroup(g) as { symbol: string; name: string }[];
-          return (
-            <optgroup key={g} label={GROUP_LABELS[g as keyof typeof GROUP_LABELS] ?? g}>
-              {pairs.map((p) => (
-                <option key={p.symbol} value={p.symbol}>
-                  {p.symbol} — {p.name}
-                </option>
-              ))}
-            </optgroup>
-          );
-        })}
+    <label className="field exchange-field">
+      <span className="field-label">Exchange listing</span>
+      <select value={active || ''} onChange={(e) => setExchange(e.target.value || null)} aria-label="Exchange listing source">
+        {listings.map((id) => (
+          <option key={id} value={id}>
+            {nameOf(id)}
+          </option>
+        ))}
       </select>
+      <span className="exchange-hint">Listed on {listings.length} connected exchanges · analysis is DEMO</span>
     </label>
   );
 }
