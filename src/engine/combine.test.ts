@@ -4,7 +4,8 @@
 // missing/stale/insufficient data never produces a combined trade signal.
 
 import { describe, expect, it } from 'vitest';
-import { analyzeFiveStrategies, STRATEGY_COLORS, STRATEGY_TAGS } from './combine';
+import { analyzeFiveStrategies, filterCombinedChartData, STRATEGY_COLORS, STRATEGY_TAGS } from './combine';
+import { allDrawingsVisible } from './annotations';
 import { runStrategy } from './analysis';
 import { buildStrategyAnnotations } from './annotations';
 import { STRATEGIES, getStrategyById } from './strategies/registry';
@@ -315,5 +316,42 @@ describe('Combine 5 Strategies', () => {
     const unordered = analyzeFiveStrategies(strategies, swapped, { timeframe: 'H1' });
     expect(unordered.blocked).toBe(true);
     expect(unordered.overall.signal).toBe(false);
+  });
+});
+
+
+describe('Combine 5 drawing visibility controls', () => {
+  it('hides individual S1-S5 drawings and individual drawing layers without inventing drawings', () => {
+    const strategies = resolve(five());
+    const series = demo('EUR/USD', 'H1', 420);
+    const res = analyzeFiveStrategies(strategies, series, { timeframe: 'H1' });
+    expect(res.blocked).toBe(false);
+    expect(res.chart.structures.length + res.chart.zones.length + res.chart.markers.length).toBeGreaterThan(0);
+
+    for (const tag of STRATEGY_TAGS) {
+      const hidden = filterCombinedChartData(res.chart, allDrawingsVisible(), { ...Object.fromEntries(STRATEGY_TAGS.map((t) => [t, true])), [tag]: false });
+      for (const s of hidden.structures) expect(s.tag ?? (s.label ?? '').slice(0, 2)).not.toBe(tag);
+      for (const z of hidden.zones) expect(z.tag ?? (z.label ?? '').slice(0, 2)).not.toBe(tag);
+      for (const ls of hidden.levelSets) expect(ls.tag).not.toBe(tag);
+      for (const m of hidden.markers) expect(m.tag ?? (m.label ?? '').slice(0, 2)).not.toBe(tag);
+      expect(hidden.structures.length).toBeLessThanOrEqual(res.chart.structures.length);
+    }
+
+    const noStructuresAtAll = filterCombinedChartData(res.chart, {
+      ...allDrawingsVisible(), bos: false, choch: false, fvgBullish: false, fvgBearish: false,
+      supply: false, demand: false, orderBlock: false, liquiditySweep: false, levels: false,
+    });
+    expect(noStructuresAtAll.levelSets).toEqual([]);
+    expect(noStructuresAtAll.markers).toEqual([]);
+    expect(noStructuresAtAll.structures.every((s) => s.kind === 'support' || s.kind === 'resistance')).toBe(true);
+
+    const allOff = filterCombinedChartData(res.chart, {
+      ...allDrawingsVisible(), bos: false, choch: false, fvgBullish: false, fvgBearish: false,
+      supply: false, demand: false, orderBlock: false, liquiditySweep: false, sr: false, levels: false,
+    });
+    expect(allOff.structures).toEqual([]);
+    expect(allOff.zones).toEqual([]);
+    expect(allOff.markers).toEqual([]);
+    expect(allOff.levelSets).toEqual([]);
   });
 });
