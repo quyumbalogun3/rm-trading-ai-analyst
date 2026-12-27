@@ -74,6 +74,32 @@ function trendCandles(
   return out;
 }
 
+/** Deterministic sideways/range candle series for neutral lower timeframes. */
+function rangeCandles(count: number, tf: TimeframeId, now = Date.now()): Candle[] {
+  const step = TF_MS[tf];
+  const endTime = Math.floor(now / step) * step;
+  const out: Candle[] = [];
+  let price = 1.1;
+  const startTime = endTime - (count - 1) * step;
+  for (let i = 0; i < count; i += 1) {
+    const open = price;
+    const target = 1.1 + Math.sin(i * 0.8) * 0.0005;
+    const close = open + (target - open) * 0.55;
+    const high = Math.max(open, close) + 0.00008;
+    const low = Math.min(open, close) - 0.00008;
+    out.push({
+      time: startTime + i * step,
+      open: roundPrice(open),
+      high: roundPrice(high),
+      low: roundPrice(low),
+      close: roundPrice(close),
+      volume: 800 + (i % 5) * 15,
+    });
+    price = close;
+  }
+  return out;
+}
+
 function topDownTrend(dir: 1 | -1, now = Date.now()): Record<TimeframeId, Candle[]> {
   const map = {} as Record<TimeframeId, Candle[]>;
   for (const tf of TF_ORDER) map[tf] = trendCandles(dir, 260, tf, now);
@@ -358,12 +384,12 @@ describe('RM OVERALL PAIR SIGNAL engine', () => {
     const now = Date.now();
     const strategies = Array.from({ length: 8 }, () => fakeStrategy('BUY', { confidence: 85 }));
     const topDown: Partial<Record<TimeframeId, Candle[]>> = {
-      M1: trendCandles(1, 260, 'M1', now),
-      M5: trendCandles(1, 260, 'M5', now),
-      M15: trendCandles(1, 260, 'M15', now),
-      M30: trendCandles(1, 260, 'M30', now),
+      M1: rangeCandles(260, 'M1', now),
+      M5: rangeCandles(260, 'M5', now),
+      M15: rangeCandles(260, 'M15', now),
+      M30: rangeCandles(260, 'M30', now),
       H1: trendCandles(1, 260, 'H1', now),
-      H4: trendCandles(1, 260, 'H4', now),
+      H4: trendCandles(-1, 260, 'H4', now),
       D1: trendCandles(-1, 260, 'D1', now),
       W1: trendCandles(-1, 260, 'W1', now),
     };
@@ -380,10 +406,13 @@ describe('RM OVERALL PAIR SIGNAL engine', () => {
     expect(r.timeframeRows).toHaveLength(8);
     const d1 = r.timeframeRows.find((row) => row.timeframe === 'D1');
     const w1 = r.timeframeRows.find((row) => row.timeframe === 'W1');
-    const m15 = r.timeframeRows.find((row) => row.timeframe === 'M15');
+    const h1 = r.timeframeRows.find((row) => row.timeframe === 'H1');
+    const h4 = r.timeframeRows.find((row) => row.timeframe === 'H4');
     expect(d1?.signal).toBe('SELL');
     expect(w1?.signal).toBe('SELL');
-    expect(m15?.signal).toBe('BUY');
+    expect(h1?.signal).toBe('BUY');
+    expect(h1?.stance).toBe('agrees');
+    expect(h4?.stance).toBe('conflicts');
     expect(d1?.stance).toBe('conflicts');
     expect(w1?.stance).toBe('conflicts');
     expect(r.timeframeConflicts.length).toBeGreaterThanOrEqual(2);
@@ -558,7 +587,7 @@ describe('RM OVERALL PAIR SIGNAL engine', () => {
 
   it('recalculates when pair, exchange or timeframe changes', () => {
     const euCandles = demoCandles('EUR/USD', 'H1', 420);
-    const btcCandles = demoCandles('BTC/USDT', 'H1', 420);
+    const btcCandles = demoCandles('BTC/USD', 'H1', 420);
     const eu = analyzeOverallPairSignal({
       strategies: STRATEGIES,
       candles: euCandles,
@@ -571,31 +600,31 @@ describe('RM OVERALL PAIR SIGNAL engine', () => {
       strategies: STRATEGIES,
       candles: btcCandles,
       timeframe: 'H1',
-      topDown: topDownDemo('BTC/USDT'),
-      symbol: 'BTC/USDT',
+      topDown: topDownDemo('BTC/USD'),
+      symbol: 'BTC/USD',
       exchange: 'okx',
     });
     const btcBinance = analyzeOverallPairSignal({
       strategies: STRATEGIES,
       candles: btcCandles,
       timeframe: 'H1',
-      topDown: topDownDemo('BTC/USDT'),
-      symbol: 'BTC/USDT',
+      topDown: topDownDemo('BTC/USD'),
+      symbol: 'BTC/USD',
       exchange: 'binance',
     });
     const btcH4 = analyzeOverallPairSignal({
       strategies: STRATEGIES,
-      candles: demoCandles('BTC/USDT', 'H4', 420),
+      candles: demoCandles('BTC/USD', 'H4', 420),
       timeframe: 'H4',
-      topDown: topDownDemo('BTC/USDT'),
-      symbol: 'BTC/USDT',
+      topDown: topDownDemo('BTC/USD'),
+      symbol: 'BTC/USD',
       exchange: 'okx',
     });
 
     expect(eu.symbol).toBe('EUR/USD');
     expect(eu.exchange).toBeNull();
     expect(eu.timeframe).toBe('H1');
-    expect(btcOkx.symbol).toBe('BTC/USDT');
+    expect(btcOkx.symbol).toBe('BTC/USD');
     expect(btcOkx.exchange).toBe('okx');
     expect(btcOkx.timeframe).toBe('H1');
     expect(btcBinance.exchange).toBe('binance');
