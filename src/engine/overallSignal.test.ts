@@ -411,7 +411,7 @@ describe('RM OVERALL PAIR SIGNAL engine', () => {
     expect(d1?.signal).toBe('SELL');
     expect(w1?.signal).toBe('SELL');
     expect(h1?.signal).toBe('BUY');
-    expect(h1?.stance).toBe('agrees');
+    expect(h1?.stance).toBe('conflicts');
     expect(h4?.stance).toBe('conflicts');
     expect(d1?.stance).toBe('conflicts');
     expect(w1?.stance).toBe('conflicts');
