@@ -1057,8 +1057,8 @@ table.data tr.clickable { cursor: pointer; }
 /* ===== RM OVERALL PAIR SIGNAL panel ===== */
 .ops-panel { width: 100%; }
 .ops-card { border-color: rgba(242, 193, 78, 0.35); background: linear-gradient(180deg, rgba(20, 32, 54, 0.96), rgba(9, 16, 28, 0.98)); }
-.ops-title { display: inline-flex; align-items: center; gap: 8px; letter-spacing: 0.08em; color: var(--gold, #f2c14e); }
-.ops-mark { display: inline-flex; align-items: center; justify-content: center; padding: 2px 7px; border-radius: 6px; background: linear-gradient(135deg, #f2c14e, #b98a20); color: #0b1220; font-size: 11px; font-weight: 800; }
+.ops-title { display: inline-block; letter-spacing: 0.08em; color: var(--gold, #f2c14e); }
+.ops-mark { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; margin-right: 8px; padding: 2px 7px; border-radius: 6px; background: linear-gradient(135deg, #f2c14e, #b98a20); color: #0b1220; font-size: 11px; font-weight: 800; }
 .ops-head-actions { flex-wrap: wrap; gap: 6px; }
 .ops-body { display: flex; flex-direction: column; gap: 12px; }
 .ops-demo-notice { border-color: rgba(242, 193, 78, 0.4); }
