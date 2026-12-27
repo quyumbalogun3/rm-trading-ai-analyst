@@ -47,6 +47,9 @@ export interface Marker {
   type: 'buy' | 'sell';
   price: number;
   label?: string;
+  /** Optional colour/tag used when several strategies share one chart. */
+  color?: string;
+  tag?: string;
 }
 
 export interface Zone {
@@ -54,6 +57,8 @@ export interface Zone {
   high: number;
   label: string;
   kind: 'support' | 'resistance';
+  color?: string;
+  tag?: string;
 }
 
 export interface ChartLevels {
@@ -64,6 +69,8 @@ export interface ChartLevels {
   tp2?: MaybeNum;
   tp3?: MaybeNum;
   direction?: Direction;
+  color?: string;
+  tag?: string;
 }
 
 /** Strategy-relevant market structure drawn directly on the chart. */
@@ -89,6 +96,8 @@ export interface ChartStructure {
   endIndex: number;
   label: string;
   bias?: 'bullish' | 'bearish' | 'neutral';
+  color?: string;
+  tag?: string;
 }
 
 export interface PreparedStrategy {

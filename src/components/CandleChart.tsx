@@ -16,6 +16,8 @@ export interface ChartMarker {
   type: 'buy' | 'sell';
   price: number;
   label?: string;
+  color?: string;
+  tag?: string;
 }
 
 export interface ChartLevels {
@@ -26,12 +28,22 @@ export interface ChartLevels {
   tp2?: MaybeNum;
   tp3?: MaybeNum;
   direction?: Direction;
+  color?: string;
+  tag?: string;
+}
+
+/** A colour-tagged trade-level set, used when 5 strategies share one chart. */
+export interface ChartLevelSet {
+  tag: string;
+  color: string;
+  levels: ChartLevels;
 }
 
 interface Props {
   candles: Candle[];
   digits?: number;
   levels?: ChartLevels | null;
+  levelSets?: ChartLevelSet[];
   markers?: ChartMarker[];
   zones?: Zone[];
   structures?: ChartStructure[];
@@ -92,6 +104,7 @@ export default function CandleChart({
   candles,
   digits = 5,
   levels = null,
+  levelSets = [],
   markers = [],
   zones = [],
   structures = [],
@@ -287,6 +300,15 @@ export default function CandleChart({
         if (v > hi) hi = v;
       }
     }
+    for (const set of levelSets) {
+      for (const k of levelKeys) {
+        const v = set.levels[k];
+        if (typeof v === 'number' && Number.isFinite(v)) {
+          if (v < lo) lo = v;
+          if (v > hi) hi = v;
+        }
+      }
+    }
     for (const s of structures) {
       if (s.endIndex < start || s.startIndex >= end) continue;
       if (Number.isFinite(s.low) && s.low < lo) lo = s.low;
@@ -307,6 +329,26 @@ export default function CandleChart({
 
     const xOf = (globalIndex: number) => padL + (globalIndex - start + 0.5) * barW;
     const yOf = (price: number) => priceTop + ((hi - price) / (hi - lo)) * priceH;
+
+    // Simple label collision avoidance: nudge a label (and its chip) vertically
+    // until it does not overlap one already placed, so five strategies sharing
+    // one chart stay readable instead of stacking text on top of each other.
+    const placedLabels: { x: number; y: number; w: number; h: number }[] = [];
+    const placeLabel = (x: number, y: number, w: number, h: number): number => {
+      const hits = (cy: number) =>
+        placedLabels.some((p) => !(x + w < p.x || x > p.x + p.w || cy + h / 2 < p.y || cy - h / 2 > p.y + p.h));
+      for (let step = 0; step <= 16; step += 1) {
+        for (const cand of step === 0 ? [y] : [y - step * 15, y + step * 15]) {
+          const cy = Math.min(priceBottom - h / 2 - 1, Math.max(priceTop + h / 2 + 1, cand));
+          if (!hits(cy)) {
+            placedLabels.push({ x, y: cy - h / 2, w, h });
+            return cy;
+          }
+        }
+      }
+      placedLabels.push({ x, y: y - h / 2, w, h });
+      return y;
+    };
 
     // ---- price grid + axis labels
     const step = niceStep(hi - lo, Math.max(4, Math.round(priceH / 52)));

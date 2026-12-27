@@ -22,7 +22,8 @@ import type {
 } from './types';
 import { runStrategy, type StrategyRun } from './analysis';
 import { buildStrategyAnnotations, type StrategyAnnotations } from './annotations';
-import { getTimeframe } from '../../shared/timeframes.js';
+// Timeframe lengths in minutes (mirrors shared/timeframes.js without pulling JS into the engine).
+const TF_MINUTES: Record<TimeframeId, number> = { M1: 1, M5: 5, M15: 15, M30: 30, H1: 60, H4: 240, D1: 1440, W1: 10080 };
 
 /** Five clearly distinguishable colours for slots S1..S5 on the dark chart. */
 export const STRATEGY_COLORS = [
@@ -140,8 +141,7 @@ export function validateCombineCandles(
   if (options.stale) {
     return { ok: false, reason: 'Market data is flagged as stale. Refresh candles before analysing five strategies.' };
   }
-  const tf = getTimeframe(options.timeframe) as { minutes: number } | null;
-  const intervalMs = (tf?.minutes ?? 60) * 60 * 1000;
+  const intervalMs = (TF_MINUTES[options.timeframe] ?? 60) * 60 * 1000;
   const now = options.now ?? Date.now();
   const lastTime = candles[candles.length - 1].time;
   if (now - lastTime > STALE_AFTER_INTERVALS * intervalMs) {
