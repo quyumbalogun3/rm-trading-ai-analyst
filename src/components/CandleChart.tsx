@@ -658,7 +658,6 @@ export default function CandleChart({
       const barW = layout.plotW / Math.max(1, view.count);
       const bars = Math.round(dx / Math.max(1, barW));
       const maxOffset = Math.max(0, candles.length - view.count);
-      if (bars !== 0) panBy(dx - bars * barW + bars * barW);
       // direct absolute panning from drag start (more stable than incremental deltas)
       setView((v) => {
         const off = Math.min(Math.max(0, d.offset + bars), maxOffset);
