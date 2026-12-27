@@ -872,7 +872,7 @@ export default function CandleChart({
         onContextMenu={(e) => e.preventDefault()}
       >
         <canvas ref={canvasRef} style={{ width: '100%', height: '100%', display: 'block', touchAction: 'none', cursor: 'crosshair' }} aria-label="Candlestick chart" />
-        <div className="chart-zoombar" role="group" aria-label="Chart zoom controls">
+        <div className="chart-zoombar" role="group" aria-label="Chart zoom controls" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
           <button type="button" className="chart-zbtn" onClick={zoomIn} title="Zoom in" aria-label="Zoom in">+</button>
           <button type="button" className="chart-zbtn" onClick={zoomOut} title="Zoom out" aria-label="Zoom out">−</button>
           <button type="button" className="chart-zbtn" onClick={resetView} title="Reset view" aria-label="Reset view">⟲</button>
