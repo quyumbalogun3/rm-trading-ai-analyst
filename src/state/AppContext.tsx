@@ -14,6 +14,7 @@ import {
 } from '../api/client';
 import { loadCandles } from '../api/marketCache';
 import type { Candle, TimeframeId } from '../engine/types';
+import { normalizeCandleProvenance, type CandleProvenance } from '../engine/provenance';
 import { staticInstruments } from '../../shared/pairs.js';
 import { activeCategoriesFrom, isActiveSymbol, normalizeSymbol, restrictToActiveMarkets } from '../../shared/activeMarkets.js';
 
@@ -195,6 +196,7 @@ interface AppState {
   statusError: string | null;
   candles: Candle[];
   candleSource: 'DEMO' | 'LIVE';
+  candleProvenance: CandleProvenance | null;
   candleNote: string | null;
   candlesLoading: boolean;
   candlesError: string | null;
@@ -286,6 +288,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [statusError, setStatusError] = useState<string | null>(null);
   const [candles, setCandles] = useState<Candle[]>([]);
   const [candleSource, setCandleSource] = useState<'DEMO' | 'LIVE'>('DEMO');
+  const [candleProvenance, setCandleProvenance] = useState<CandleProvenance | null>(null);
   const [candleNote, setCandleNote] = useState<string | null>(null);
   const [candlesLoading, setCandlesLoading] = useState<boolean>(true);
   const [candlesError, setCandlesError] = useState<string | null>(null);
@@ -430,11 +433,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // Clear the previous pair's candles so the chart and strategy never run on
     // stale data from another symbol/timeframe while the new series loads.
     setCandles([]);
-    loadCandles(symbol, timeframe, 420, reloadTick > 0, null)
+    setCandleProvenance(null);
+    loadCandles(symbol, timeframe, 320, reloadTick > 0, null)
       .then((payload) => {
         if (!alive) return;
-        const live = payload.source === 'LIVE' && payload.isLive === true;
+        const provenance = normalizeCandleProvenance(payload, { symbol, timeframe, candles: payload.candles });
+        const live = provenance.isLive;
         setCandles(payload.candles);
+        setCandleProvenance(provenance);
         setCandleSource(live ? 'LIVE' : 'DEMO');
         setCandleNote(payload.note || null);
         candleLiveRef.current = live;
@@ -607,6 +613,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       statusError,
       candles,
       candleSource,
+      candleProvenance,
       candleNote,
       candlesLoading,
       candlesError,
@@ -641,6 +648,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       statusError,
       candles,
       candleSource,
+      candleProvenance,
       candleNote,
       candlesLoading,
       candlesError,
