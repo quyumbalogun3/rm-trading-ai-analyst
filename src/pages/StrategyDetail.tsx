@@ -12,6 +12,12 @@ import { DrawingControls, DrawingDetails } from '../components/DrawingControls';
 import OverallPairSignal from '../components/OverallPairSignal';
 import { useOverallPairSignal } from '../hooks/useOverallPairSignal';
 import { buildTradeDecision } from '../engine/tradeDecision';
+import {
+  isValidDecisionLevels,
+  normalizeFinalDecision,
+  resolveStrategyDecision,
+  type StrategyDecisionView,
+} from '../engine/decision';
 import { ExchangeSelect, SymbolSelect, TimeframeSelector } from '../components/controls';
 import { ActionBadge, Card, DemoFlag, Empty, ErrorBox, Spinner, Stat, fmt } from '../components/ui';
 import { useApp } from '../state/AppContext';
@@ -42,6 +48,7 @@ type ViewMode = 'single' | 'topdown';
 interface TfRow {
   timeframe: TimeframeId;
   action: Action;
+  actionable: boolean;
   entry: MaybeNum;
   stopLoss: MaybeNum;
   takeProfit: MaybeNum;
@@ -51,20 +58,20 @@ interface TfRow {
   bias: Action;
 }
 
-function AnalysisLevels({ setup, levels, digits }: { setup: ReturnType<typeof runStrategy>['setup']; levels: ReturnType<typeof buildStrategyAnnotations>['levels']; digits: number }) {
-  if (!setup.actionable || !levels) {
+function AnalysisLevels({ decision, digits }: { decision: StrategyDecisionView; digits: number }) {
+  if (decision.decision === 'WAIT' || !decision.levels) {
     return (
-      <div className="notice notice-tight">
+      <div className="notice notice-tight" data-testid="single-strategy-wait">
         <span aria-hidden>⏳</span>
         <span>
-          <strong>{setup.action}.</strong>{' '}
-          {setup.trigger ?? 'The strategy conditions are not met on the current candles. Wait for the trigger before any entry.'}
+          <strong>{decision.decision}.</strong> {decision.waitReason}
         </span>
       </div>
     );
   }
+  const levels = decision.levels;
   return (
-    <div className="trade-grid">
+    <div className="trade-grid" data-testid="single-strategy-levels">
       <div className="trade-cell tone-gold">
         <span>Entry</span>
         <b>{fmt(levels.entry, digits)}</b>
@@ -87,7 +94,7 @@ function AnalysisLevels({ setup, levels, digits }: { setup: ReturnType<typeof ru
       </div>
       <div className="trade-cell tone-blue">
         <span>Risk : Reward</span>
-        <b>{setup.riskReward !== null ? `${setup.riskReward.toFixed(2)} R` : '—'}</b>
+        <b>{levels.riskReward.toFixed(2)} R</b>
       </div>
     </div>
   );
@@ -96,7 +103,11 @@ function AnalysisLevels({ setup, levels, digits }: { setup: ReturnType<typeof ru
 export default function StrategyDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { symbol, setInstrument, exchange, pair, timeframe, setTimeframe, candles, candlesLoading, candlesError, reloadCandles, status } = useApp();
+  const { symbol, setInstrument, exchange, pair, timeframe, setTimeframe, candles, candlesLoading, candlesError, reloadCandles, candleSource, candleProvenance } = useApp();
+  const live = candleSource === 'LIVE' && candleProvenance?.isLive === true;
+  const latest = candleProvenance?.latestCandleAt
+    ? new Date(candleProvenance.latestCandleAt).toLocaleString()
+    : 'unavailable';
   const [visibility, setVisibility] = useState<DrawingVisibility>(allDrawingsVisible);
   const drawingsOn = Object.values(visibility).some(Boolean);
   const [mode, setMode] = useState<ViewMode>('single');
@@ -177,6 +188,7 @@ export default function StrategyDetail() {
         rows.push({
           timeframe: tf,
           action: res.action,
+          actionable: res.actionable,
           entry: res.entry,
           stopLoss: res.stopLoss,
           takeProfit: res.takeProfit,
@@ -211,6 +223,8 @@ export default function StrategyDetail() {
     [annotations, visibility]
   );
   const levels = shown?.levels ?? null;
+  const decisionView = resolveStrategyDecision(setup, levels);
+  const chartLevels = decisionView.levels && levels ? { ...levels, ...decisionView.levels } : null;
   const zones = shown?.zones ?? [];
   const markers = shown?.markers ?? [];
   const structures = shown?.structures ?? [];
