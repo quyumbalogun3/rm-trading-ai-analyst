@@ -5,7 +5,7 @@
 
 import { useMemo, useState } from 'react';
 import CandleChart, { defaultOverlays, type ChartLevels, type IndicatorKey } from '../components/CandleChart';
-import { SymbolSelect, TimeframeSelector } from '../components/controls';
+import { ExchangeSelect, SymbolSelect, TimeframeSelector } from '../components/controls';
 import { ActionBadge, Card, DemoFlag, ErrorBox, Spinner } from '../components/ui';
 import { useApp } from '../state/AppContext';
 import { STRATEGIES, getStrategyById } from '../engine/strategies/registry';
@@ -24,7 +24,7 @@ const OVERLAYS: { key: IndicatorKey; label: string }[] = [
 ];
 
 export default function LiveChart() {
-  const { symbol, setSymbol, pair, timeframe, setTimeframe, candles, candlesLoading, candlesError, reloadCandles, status } = useApp();
+  const { symbol, setSymbol, setInstrument, exchange, pair, timeframe, setTimeframe, candles, candlesLoading, candlesError, reloadCandles, status } = useApp();
   const [overlays, setOverlays] = useState<IndicatorKey[]>(() => defaultOverlays());
   const [strategyId, setStrategyId] = useState<string>('auto');
   const [showMarkers, setShowMarkers] = useState(true);
@@ -96,7 +96,7 @@ export default function LiveChart() {
       >
         <div className="row" style={{ marginBottom: 10, alignItems: 'flex-end' }}>
           <div style={{ minWidth: 210 }}>
-            <SymbolSelect value={symbol} onChange={setSymbol} />
+            <SymbolSelect value={symbol} exchange={exchange} onChange={(s, ex) => setInstrument(s, ex)} />
           </div>
           <label className="field" style={{ minWidth: 230, flex: 1 }}>
             <span className="field-label">Overlay levels &amp; markers from</span>

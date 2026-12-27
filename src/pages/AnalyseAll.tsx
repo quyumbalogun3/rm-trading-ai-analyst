@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ActionBadge, Card, DemoFlag, Spinner, Stat, fmt } from '../components/ui';
-import { SymbolSelect, TimeframeSelector } from '../components/controls';
+import { ExchangeSelect, SymbolSelect, TimeframeSelector } from '../components/controls';
 import { useApp } from '../state/AppContext';
 import { STRATEGIES } from '../engine/strategies/registry';
 import { runAllStrategies, countActions } from '../engine/analysis';
@@ -15,7 +15,7 @@ type SortKey = 'number' | 'confidence' | 'action';
 const ACTION_ORDER: Record<Action, number> = { BUY: 0, SELL: 1, WAIT: 2, CONSOLIDATION: 3, 'NO SETUP': 4 };
 
 export default function AnalyseAll() {
-  const { symbol, setSymbol, pair, timeframe, setTimeframe, candles, candlesLoading, candlesError, reloadCandles, status } = useApp();
+  const { symbol, setSymbol, setInstrument, exchange, pair, timeframe, setTimeframe, candles, candlesLoading, candlesError, reloadCandles, status } = useApp();
   const [filter, setFilter] = useState<'all' | Action>('all');
   const [sort, setSort] = useState<SortKey>('confidence');
 
@@ -67,7 +67,7 @@ export default function AnalyseAll() {
       >
         <div className="row" style={{ alignItems: 'flex-end' }}>
           <div style={{ minWidth: 230 }}>
-            <SymbolSelect value={symbol} onChange={setSymbol} />
+            <SymbolSelect value={symbol} exchange={exchange} onChange={(s, ex) => setInstrument(s, ex)} />
           </div>
           <div className="field">
             <span className="field-label">Filter signal</span>

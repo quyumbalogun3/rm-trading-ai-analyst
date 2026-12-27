@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ActionBadge, Card, DemoFlag, ErrorBox, Spinner, Stat, fmt } from '../components/ui';
-import { SymbolSelect } from '../components/controls';
+import { ExchangeSelect, SymbolSelect } from '../components/controls';
 import { useApp } from '../state/AppContext';
 import { loadCandles } from '../api/marketCache';
 import { buildTopDown, analyzeTimeframe, type TimeframeAnalysis } from '../engine/topdown';
@@ -17,7 +17,7 @@ const ORDER: TimeframeId[] = ['W1', 'D1', 'H4', 'H1', 'M30', 'M15', 'M5', 'M1'] 
 const TF_NAME: Record<string, string> = Object.fromEntries(TIMEFRAMES.map((t: { id: string; name: string }) => [t.id, t.name]));
 
 export default function TopDown() {
-  const { symbol, setSymbol, pair, timeframe, setTimeframe, status } = useApp();
+  const { symbol, setSymbol, setInstrument, exchange, pair, timeframe, setTimeframe, status } = useApp();
   const [byTf, setByTf] = useState<Partial<Record<TimeframeId, Candle[]>>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -70,7 +70,7 @@ export default function TopDown() {
         </div>
         <div className="page-actions">
           <DemoFlag isLive={status?.liveConnected} source={status?.mode} />
-          <SymbolSelect value={symbol} onChange={setSymbol} />
+          <SymbolSelect value={symbol} exchange={exchange} onChange={(s, ex) => setInstrument(s, ex)} />
         </div>
       </div>
 

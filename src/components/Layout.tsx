@@ -187,12 +187,13 @@ export default function Layout({ children }: { children: ReactNode }) {
               }}
               onFocus={() => setSearchOpen(true)}
               onBlur={() => window.setTimeout(() => setSearchOpen(false), 140)}
-              placeholder="Search currency pairs (e.g. EUR/USD, JPY…)"
-              aria-label="Search currency pairs"
+              placeholder={`Search ${(catalog.total || 0) > 4 ? `${catalog.total.toLocaleString()} instruments` : "instruments"} (e.g. EUR/USD, BTC, Solana…)`}
+              aria-label="Search all supported instruments by name, symbol or pair"
             />
             {searchOpen && (
               <div className="search-results" role="listbox">
-                {matches.length === 0 && <div className="search-empty">No pairs match “{query}”.</div>}
+                <div className="search-empty" style={{ borderBottom: "1px solid var(--line)", marginBottom: 4 }}>Showing {matches.length} of {(catalog.total || 0).toLocaleString()} instruments{query.trim() ? ` for “${query.trim()}”` : " — popular first"}</div>
+                {matches.length === 0 && <div className="search-empty">{catalogLoading ? "Loading instrument catalogue…" : `No instruments match “${query}”.`}</div>}
                 {matches.map((p) => (
                   <button
                     key={p.symbol}
@@ -201,11 +202,11 @@ export default function Layout({ children }: { children: ReactNode }) {
                     aria-selected={p.symbol === symbol}
                     className={`search-item ${p.symbol === symbol ? 'active' : ''}`}
                     onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => pick(p.symbol)}
+                    onClick={() => pick(p.symbol, p.primaryExchange)}
                   >
                     <strong>{p.symbol}</strong>
-                    <span>{p.name}</span>
-                    <em>{p.group}</em>
+                    <span>{p.name}{p.market === "crypto" ? ` · ${p.category}` : ""}</span>
+                    <em className={p.dataStatus === "unavailable" ? "text-warn" : ""}>{p.dataStatus === "unavailable" ? "NO DATA" : "DEMO"}</em>
                   </button>
                 ))}
               </div>

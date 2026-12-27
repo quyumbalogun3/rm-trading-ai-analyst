@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import CandleChart, { type IndicatorKey } from '../components/CandleChart';
-import { SymbolSelect, TimeframeSelector } from '../components/controls';
+import { ExchangeSelect, SymbolSelect, TimeframeSelector } from '../components/controls';
 import { ActionBadge, Card, DemoFlag, Empty, ErrorBox, Spinner, Stat, fmt } from '../components/ui';
 import { useApp } from '../state/AppContext';
 import { STRATEGIES, getStrategyById, getStrategyByNumber } from '../engine/strategies/registry';
@@ -87,7 +87,7 @@ function AnalysisLevels({ setup, levels, digits }: { setup: ReturnType<typeof ru
 export default function StrategyDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { symbol, setSymbol, pair, timeframe, setTimeframe, candles, candlesLoading, candlesError, reloadCandles, status } = useApp();
+  const { symbol, setSymbol, setInstrument, exchange, pair, timeframe, setTimeframe, candles, candlesLoading, candlesError, reloadCandles, status } = useApp();
   const [drawingsOn, setDrawingsOn] = useState(true);
   const [mode, setMode] = useState<ViewMode>('single');
   const [byTf, setByTf] = useState<Partial<Record<TimeframeId, Candle[]>>>({});
@@ -236,7 +236,7 @@ export default function StrategyDetail() {
         <div className="quick-controls">
           <div className="control-group">
             <span className="control-label">Pair</span>
-            <SymbolSelect value={symbol} onChange={setSymbol} label="" />
+            <SymbolSelect value={symbol} exchange={exchange} onChange={(s, ex) => setInstrument(s, ex)} label="" />
           </div>
           <div className="control-group">
             <span className="control-label">Strategy</span>

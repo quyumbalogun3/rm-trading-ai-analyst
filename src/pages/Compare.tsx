@@ -5,7 +5,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ActionBadge, Card, DemoFlag, Spinner, fmt } from '../components/ui';
-import { SymbolSelect, TimeframeSelector } from '../components/controls';
+import { ExchangeSelect, SymbolSelect, TimeframeSelector } from '../components/controls';
 import { useApp } from '../state/AppContext';
 import { STRATEGIES } from '../engine/strategies/registry';
 import { runBacktest, type BacktestResult } from '../engine/backtest';
@@ -18,7 +18,7 @@ interface Row {
 }
 
 export default function Compare() {
-  const { symbol, setSymbol, pair, timeframe, setTimeframe, candles, candlesLoading, status } = useApp();
+  const { symbol, setSymbol, setInstrument, exchange, pair, timeframe, setTimeframe, candles, candlesLoading, status } = useApp();
   const [selected, setSelected] = useState<string[]>([]);
   const [topN, setTopN] = useState<number>(30);
   const [runKey, setRunKey] = useState(0);
@@ -95,7 +95,7 @@ export default function Compare() {
       <Card title="Comparison Setup" subtitle={`${candles.length} ${timeframe} candles · ${selected.length === 0 ? 'all 30 strategies' : `${selected.length} selected strategies`}`}>
         <div className="row" style={{ alignItems: 'flex-end' }}>
           <div style={{ minWidth: 230 }}>
-            <SymbolSelect value={symbol} onChange={setSymbol} />
+            <SymbolSelect value={symbol} exchange={exchange} onChange={(s, ex) => setInstrument(s, ex)} />
           </div>
           <div className="field">
             <span className="field-label">Timeframe</span>

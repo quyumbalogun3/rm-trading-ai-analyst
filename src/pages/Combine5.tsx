@@ -7,7 +7,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import CandleChart from '../components/CandleChart';
-import { TimeframeSelector, SymbolSelect } from '../components/controls';
+import { ExchangeSelect, TimeframeSelector, SymbolSelect } from '../components/controls';
 import { ActionBadge, Card, DemoFlag, ErrorBox, Spinner } from '../components/ui';
 import {
   analyzeFiveStrategies,
@@ -85,7 +85,7 @@ function IndividualCard({ item, digits }: { item: CombinedItem; digits: number }
 }
 
 export default function Combine5() {
-  const { symbol, setSymbol, pair, timeframe, setTimeframe, candles, candlesLoading, candlesError, reloadCandles, status } =
+  const { symbol, setSymbol, setInstrument, exchange, pair, timeframe, setTimeframe, candles, candlesLoading, candlesError, reloadCandles, status } =
     useApp();
   const [picked, setPicked] = useState<string[]>(FIRST_FIVE);
   const [analysed, setAnalysed] = useState(false);
@@ -135,7 +135,7 @@ export default function Combine5() {
         <div className="quick-controls">
           <div className="control-group">
             <span className="control-label">Pair</span>
-            <SymbolSelect value={symbol} onChange={setSymbol} label="" />
+            <SymbolSelect value={symbol} exchange={exchange} onChange={(s, ex) => setInstrument(s, ex)} label="" />
           </div>
           <div className="control-group">
             <span className="control-label">Timeframe</span>
