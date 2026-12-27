@@ -510,11 +510,7 @@ export default function CandleChart({
                 ? 'Supply zone'
                 : s.kind === 'demand'
                   ? 'Demand zone'
-                  : s.kind === 'bos'
-                    ? `BOS ${s.bias === 'bullish' ? '↑' : '↓'}`
-                    : s.kind === 'choch'
-                      ? `CHOCH ${s.bias === 'bullish' ? '↑' : '↓'}`
-                      : s.label;
+                  : s.label;
         const isZone = s.kind === 'fvg' || s.kind === 'supply' || s.kind === 'demand' || s.kind === 'order_block';
         const origin = s.tag ? `${s.tag} ` : s.strategy ? `${s.strategy} · ` : '';
         const label = isZone
