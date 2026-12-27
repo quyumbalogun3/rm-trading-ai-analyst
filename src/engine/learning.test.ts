@@ -1,3 +1,6 @@
+// @ts-nocheck — this regression test imports the untyped Node server modules
+// (server/learning.js and server/learningStore.js); their runtime behavior is
+// verified by Vitest, while all application TypeScript is still strictly checked.
 import { afterEach, describe, expect, it } from 'vitest';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
