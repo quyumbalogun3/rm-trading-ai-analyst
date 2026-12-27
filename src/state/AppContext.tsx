@@ -340,68 +340,34 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const refreshCatalog = useCallback(() => fetchCatalog(true), [fetchCatalog]);
 
-  const setInstrument = useCallback(
-    (sym: string, ex?: string | null) => {
-      const nextSymbol = String(sym || '').toUpperCase().trim();
-      if (!nextSymbol) return;
-      setSelection((prev) => {
-        const found = catalog.instruments.find((i) => i.symbol === nextSymbol);
-        let nextExchange: string | null;
-        if (ex !== undefined) {
-          nextExchange = normalizeExchangeId(ex);
-        } else {
-          nextExchange =
-            found && found.market === 'crypto' && Array.isArray(found.exchanges) && found.exchanges.length > 0
-              ? found.primaryExchange || found.exchanges[0] || null
-              : null;
-        }
-        if (prev.symbol === nextSymbol && prev.exchange === nextExchange) return prev;
-        return { symbol: nextSymbol, exchange: nextExchange };
-      });
-    },
-    [catalog]
-  );
-
-  const setSymbol = useCallback((s: string) => setInstrument(s), [setInstrument]);
-
-  const setExchange = useCallback((ex: string | null) => {
+  const setInstrument = useCallback((sym: string, _ex?: string | null) => {
+    const nextSymbol = normalizeSymbol(sym);
+    if (!isActiveSymbol(nextSymbol)) return;
     setSelection((prev) => {
-      const next = normalizeExchangeId(ex);
-      if (prev.exchange === next) return prev;
-      return { ...prev, exchange: next };
+      if (prev.symbol === nextSymbol && prev.exchange === null) return prev;
+      return { symbol: nextSymbol, exchange: null };
     });
   }, []);
 
+  const setSymbol = useCallback((s: string) => setInstrument(s), [setInstrument]);
+
+  const setExchange = useCallback((_ex: string | null) => {
+    setSelection((prev) => (prev.exchange === null ? prev : { ...prev, exchange: null }));
+  }, []);
+
   useEffect(() => {
-    if (!catalog.source.includes('live-discovery')) return;
     setSelection((prev) => {
-      const found = catalog.instruments.find((i) => i.symbol === prev.symbol);
-      if (!found) {
-        const defSym = readLS<Settings>(LS_SETTINGS, DEFAULT_SETTINGS).defaultSymbol;
-        const fallback =
-          catalog.instruments.find((i) => i.symbol === defSym) ||
-          catalog.instruments.find((i) => i.symbol === 'EUR/USD') ||
-          catalog.instruments[0];
-        if (!fallback) return prev;
-        return {
-          symbol: fallback.symbol,
-          exchange:
-            fallback.market === 'crypto' && fallback.exchanges?.length
-              ? fallback.primaryExchange || fallback.exchanges[0] || null
-              : null,
-        };
-      }
-      const listedExchanges = Array.isArray(found.exchanges) ? found.exchanges : [];
-      if (found.market === 'crypto' && listedExchanges.length > 0) {
-        const valid = prev.exchange && listedExchanges.includes(prev.exchange);
-        const nextEx = valid ? prev.exchange : found.primaryExchange || listedExchanges[0] || null;
-        if (nextEx !== prev.exchange) return { ...prev, exchange: nextEx };
-        return prev;
-      }
-      if (prev.exchange && !listedExchanges.includes(prev.exchange)) return { ...prev, exchange: null };
-      return prev;
+      const preferred = isActiveSymbol(prev.symbol) ? normalizeSymbol(prev.symbol) : 'EUR/USD';
+      const listed = catalog.instruments.find((i) => i.symbol === preferred);
+      const fallback =
+        catalog.instruments.find((i) => i.symbol === settings.defaultSymbol) ||
+        catalog.instruments.find((i) => i.symbol === 'EUR/USD') ||
+        catalog.instruments[0];
+      const nextSymbol = listed ? preferred : fallback?.symbol || 'EUR/USD';
+      if (prev.symbol === nextSymbol && prev.exchange === null) return prev;
+      return { symbol: nextSymbol, exchange: null };
     });
-  }, [catalog]);
+  }, [catalog, settings.defaultSymbol]);
 
   // Persist slices
   useEffect(() => {
@@ -439,7 +405,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     fetchMarketStatus()
       .then((s) => {
         if (!alive) return;
-        setStatus(s);
+        const live = candleLiveRef.current;
+        setStatus({
+          ...s,
+          mode: live ? 'live' : 'demo',
+          liveConnected: live,
+          notice: candleNoteRef.current || s.notice,
+        });
         setStatusError(null);
       })
       .catch((e: Error) => {
@@ -455,17 +427,40 @@ export function AppProvider({ children }: { children: ReactNode }) {
     let alive = true;
     setCandlesLoading(true);
     setCandlesError(null);
+    setCandleSource('DEMO');
+    setCandleNote('Loading market data...');
+    candleLiveRef.current = false;
+    candleNoteRef.current = 'Loading market data...';
+    setStatus((prev) => (prev ? { ...prev, mode: 'demo', liveConnected: false, notice: 'Loading market data...' } : prev));
     // Clear the previous pair's candles so the chart and strategy never run on
     // stale data from another symbol/timeframe while the new series loads.
     setCandles([]);
-    loadCandles(symbol, timeframe, 420, reloadTick > 0, exchange)
+    loadCandles(symbol, timeframe, 420, reloadTick > 0, null)
       .then((payload) => {
         if (!alive) return;
+        const live = payload.source === 'LIVE' && payload.isLive === true;
         setCandles(payload.candles);
+        setCandleSource(live ? 'LIVE' : 'DEMO');
+        setCandleNote(payload.note || null);
+        candleLiveRef.current = live;
+        candleNoteRef.current = payload.note || null;
+        setStatus((prev) =>
+          prev
+            ? {
+                ...prev,
+                mode: live ? 'live' : 'demo',
+                liveConnected: live,
+                notice: payload.note || (live ? 'Validated LIVE candles from Twelve Data.' : prev.notice),
+              }
+            : prev
+        );
         setCandlesLoading(false);
       })
       .catch((e: Error) => {
         if (!alive) return;
+        candleLiveRef.current = false;
+        candleNoteRef.current = e.message;
+        setCandleNote(e.message);
         setCandlesError(e.message);
         setCandlesLoading(false);
       });
@@ -481,22 +476,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const selectionRef = useRef(selection);
   selectionRef.current = selection;
 
-  // Quotes for overview cards / watchlist. Dynamic crypto listings use the
-  // selected exchange when the quote is for the active pair, otherwise the
-  // instrument's primary exchange.
+  // Quotes for the three active market cards only.
   const ensureQuotes = useCallback((symbols: string[]) => {
-    const missing = symbols.filter((s) => !quotes[s]);
+    const missing = Array.from(new Set(symbols.map((s) => normalizeSymbol(s)))).filter(
+      (s) => isActiveSymbol(s) && !quotes[s]
+    );
     if (missing.length === 0) return;
     for (const sym of missing) {
-      const inst = catalogRef.current.instruments.find((i) => i.symbol === sym);
-      const sel = selectionRef.current;
-      const ex =
-        inst && inst.market === 'crypto' && inst.exchanges?.length
-          ? sel.symbol === sym && sel.exchange && inst.exchanges.includes(sel.exchange)
-            ? sel.exchange
-            : inst.primaryExchange || inst.exchanges[0] || null
-          : null;
-      fetchQuote(sym, ex)
+      fetchQuote(sym, null)
         .then((q: QuotePayload) => {
           setQuotes((prev) => ({
             ...prev,
@@ -528,8 +515,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setQuotes((prev) => ({
       ...prev,
       [symbol]: {
-        source: 'DEMO',
-        isLive: false,
+        source: candleSource,
+        isLive: candleSource === 'LIVE',
         last: last.close,
         change,
         changePct: openRef ? (change / openRef) * 100 : 0,
@@ -538,7 +525,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         open: openRef,
       },
     }));
-  }, [candles, symbol]);
+  }, [candles, symbol, candleSource]);
 
   // Evaluate alerts against the newest demo prices we know about.
   useEffect(() => {
@@ -564,7 +551,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [quotes]);
 
   const updateSettings = useCallback((patch: Partial<Settings>) => {
-    setSettings((s) => ({ ...s, ...patch }));
+    setSettings((s) => {
+      const next = { ...s, ...patch };
+      if (patch.defaultSymbol !== undefined) {
+        const symbolCandidate = normalizeSymbol(patch.defaultSymbol);
+        next.defaultSymbol = isActiveSymbol(symbolCandidate) ? symbolCandidate : 'EUR/USD';
+      }
+      return next;
+    });
   }, []);
 
   const addJournal = useCallback((e: Omit<JournalEntry, 'id' | 'createdAt'>) => {
