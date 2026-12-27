@@ -578,6 +578,11 @@ function evaluateTradeCore(trade, timeframe, lastAnalysisCandleTime, rawCandles,
         res.reason = `TP${highestTarget} was already secured; a later candle touched both stop-loss and ${unreachedTpTouches[0].name}, so follow-through beyond TP${highestTarget} is AMBIGUOUS.`;
         break;
       }
+      markTargets(candle, time);
+      res.stopLossReached = true;
+      res.stopLossAt = time;
+      res.stopLossAtIso = iso(time);
+      res.timeToStopLossMs = entryTime !== null ? time - entryTime : null;
       res.status = 'ambiguous';
       res.outcome = 'AMBIGUOUS';
       res.resolved = true;
