@@ -8,7 +8,14 @@ export interface CandlePayload {
   timeframe: TimeframeId;
   source: 'DEMO' | 'LIVE';
   isLive: boolean;
+  provider?: string | null;
   generatedAt: string;
+  fetchedAt?: string | null;
+  latestCandleAt?: string | null;
+  fallback?: boolean;
+  liveErrorCode?: string | null;
+  dataStatus?: string;
+  dataWarning?: string | null;
   note: string;
   candles: Candle[];
 }

@@ -7,7 +7,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { recordLearningSignal } from '../api/client';
 import { useApp } from '../state/AppContext';
-import { loadCandles } from '../api/marketCache';
+import { loadCandles, type CandlePayload } from '../api/marketCache';
+import type { CandleProvenanceInput } from '../engine/provenance';
 import { STRATEGIES } from '../engine/strategies/registry';
 import { analyzeOverallPairSignal, type OverallPairSignal } from '../engine/overallSignal';
 import type { Candle, TimeframeId } from '../engine/types';
@@ -17,6 +18,7 @@ export const OVERALL_TF_ORDER: TimeframeId[] = ['M1', 'M5', 'M15', 'M30', 'H1', 
 interface TfState {
   key: string;
   data: Partial<Record<TimeframeId, Candle[]>>;
+  provenance: Partial<Record<TimeframeId, CandleProvenanceInput>>;
   done: boolean;
 }
 
@@ -36,6 +38,7 @@ export function useOverallPairSignal(): OverallPairSignalState {
     exchange,
     timeframe,
     candles,
+    candleProvenance,
     candlesLoading,
     status,
     reloadCandles,
@@ -46,26 +49,28 @@ export function useOverallPairSignal(): OverallPairSignalState {
   const [learningRecordError, setLearningRecordError] = useState<string | null>(null);
   const lastLearningFingerprint = useRef<string>('');
   const key = `${symbol}|${exchange || ''}`;
-  const [tfState, setTfState] = useState<TfState>({ key: '', data: {}, done: false });
+  const [tfState, setTfState] = useState<TfState>({ key: '', data: {}, provenance: {}, done: false });
 
   useEffect(() => {
     let alive = true;
-    setTfState((prev) => (prev.key === key ? { ...prev, done: false } : { key, data: {}, done: false }));
+    setTfState((prev) => (prev.key === key ? { ...prev, done: false } : { key, data: {}, provenance: {}, done: false }));
     const force = tick > 0;
     Promise.allSettled(
       OVERALL_TF_ORDER.map((tf) =>
-        loadCandles(symbol, tf, 320, force, exchange).then((payload) => [tf, payload.candles] as const)
+        loadCandles(symbol, tf, 320, force, exchange).then((payload: CandlePayload) => [tf, payload] as const)
       )
     ).then((results) => {
       if (!alive) return;
       const map: Partial<Record<TimeframeId, Candle[]>> = {};
+      const provenance: Partial<Record<TimeframeId, CandleProvenanceInput>> = {};
       for (const result of results) {
         if (result.status === 'fulfilled') {
-          const [tf, series] = result.value;
-          if (series && series.length) map[tf] = series;
+          const [tf, payload] = result.value;
+          if (payload.candles && payload.candles.length) { map[tf] = payload.candles;
+            provenance[tf] = payload; }
         }
       }
-      setTfState({ key, data: map, done: true });
+      setTfState({ key, data: map, provenance, done: true });
     });
     return () => {
       alive = false;
@@ -73,6 +78,7 @@ export function useOverallPairSignal(): OverallPairSignalState {
   }, [key, tick, symbol, exchange]);
 
   const topDown = tfState.key === key && tfState.done ? tfState.data : null;
+  const topDownProvenance = tfState.key === key && tfState.done ? tfState.provenance : null;
   const live = Boolean(status?.liveConnected);
   const error =
     topDown && Object.keys(topDown).length === 0
@@ -80,7 +86,7 @@ export function useOverallPairSignal(): OverallPairSignalState {
       : null;
 
   const signal = useMemo(() => {
-    if (!topDown || candlesLoading) return null;
+    if (!topDown || !topDownProvenance || candlesLoading) return null;
     try {
       return analyzeOverallPairSignal({
         strategies: STRATEGIES,
@@ -89,13 +95,15 @@ export function useOverallPairSignal(): OverallPairSignalState {
         topDown,
         symbol,
         exchange,
-        dataSource: live ? 'LIVE' : 'DEMO',
-        isLive: live,
+        dataSource: candleProvenance?.isLive ? 'LIVE' : live ? 'LIVE' : 'DEMO',
+        isLive: candleProvenance?.isLive ?? live,
+        provenance: candleProvenance,
+        topDownProvenance,
       });
     } catch (err) {
       return null;
     }
-  }, [topDown, candlesLoading, candles, timeframe, symbol, exchange, live]);
+  }, [topDown, topDownProvenance, candlesLoading, candles, timeframe, symbol, exchange, live, candleProvenance]);
 
   // Automatically record every valid Overall Pair Signal snapshot. The server
   // stores the original immutable analysis; duplicates resolve by fingerprint.
