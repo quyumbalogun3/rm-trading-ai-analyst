@@ -128,7 +128,7 @@ export function generateDemoCandles(symbol, timeframe, count = 420) {
   return {
     symbol,
     timeframe,
-    source: 'demo',
+    source: 'DEMO',
     isLive: false,
     generatedAt: new Date().toISOString(),
     note: 'Deterministic simulated candles for analysis-engine evaluation. Not live market data.',
@@ -145,7 +145,7 @@ export function summarizeDemoQuote(symbol) {
   const change = last.close - first.close;
   return {
     symbol,
-    source: 'demo',
+    source: 'DEMO',
     isLive: false,
     generatedAt,
     last: last.close,

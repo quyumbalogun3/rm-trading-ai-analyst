@@ -6,7 +6,7 @@ import type { Candle, TimeframeId } from '../engine/types';
 export interface CandlePayload {
   symbol: string;
   timeframe: TimeframeId;
-  source: 'demo' | 'live';
+  source: 'DEMO' | 'LIVE';
   isLive: boolean;
   generatedAt: string;
   note: string;
@@ -15,7 +15,7 @@ export interface CandlePayload {
 
 export interface QuotePayload {
   symbol: string;
-  source: 'demo' | 'live';
+  source: 'DEMO' | 'LIVE';
   isLive: boolean;
   generatedAt: string;
   last: number;
@@ -67,8 +67,8 @@ export function fetchMarketStatus(): Promise<MarketStatus> {
 }
 
 export function fetchCandles(symbol: string, timeframe: TimeframeId, count = 420): Promise<CandlePayload> {
-  const q = new URLSearchParams({ symbol, timeframe, count: String(count) });
-  return getJson<CandlePayload>(`/api/candles?${q.toString()}`);
+  const q = new URLSearchParams({ symbol, timeframe, limit: String(count) });
+  return getJson<CandlePayload>(`/api/market/candles?${q.toString()}`);
 }
 
 export function fetchQuote(symbol: string): Promise<QuotePayload> {

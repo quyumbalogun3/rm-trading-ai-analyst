@@ -54,7 +54,7 @@ export function PairCard({
   onClick,
 }: {
   info: { symbol: string; name: string; group: string; digits: number };
-  quote?: { last: number; change: number; changePct: number; source: 'demo' | 'live' };
+  quote?: { last: number; change: number; changePct: number; source: 'DEMO' | 'LIVE' };
   selected?: boolean;
   onClick?: () => void;
 }) {

@@ -9,7 +9,7 @@ import { runBacktest } from './backtest';
 import { analyzeTimeframe, buildTopDown, runTopDown } from './topdown';
 import { TIMEFRAME_IDS } from '../../shared/timeframes.js';
 import { PAIRS, MAJOR_SYMBOLS, getPair } from '../../shared/pairs.js';
-import { generateDemoCandles } from '../../server/demoMarket.js';
+import { generateDemoCandles, summarizeDemoQuote } from '../../server/demoMarket.js';
 import type { Candle } from './types';
 
 // generateDemoCandles returns the API-shaped payload { source, isLive, candles }.
@@ -53,6 +53,15 @@ describe('demo market data', () => {
     for (const symbol of MAJOR_SYMBOLS) expect(getPair(symbol)).toBeTruthy();
     const groups = new Set(PAIRS.map((p: { group: string }) => p.group));
     expect(groups.has('major') && groups.has('minor') && groups.has('exotic')).toBe(true);
+  });
+
+  it('flags payloads as DEMO data with isLive false', () => {
+    const payload = generateDemoCandles('EUR/USD', 'H1', 60) as { source: string; isLive: boolean };
+    expect(payload.source).toBe('DEMO');
+    expect(payload.isLive).toBe(false);
+    const quote = summarizeDemoQuote('EUR/USD') as { source: string; isLive: boolean };
+    expect(quote.source).toBe('DEMO');
+    expect(quote.isLive).toBe(false);
   });
 });
 

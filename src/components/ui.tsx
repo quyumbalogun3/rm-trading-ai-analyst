@@ -53,7 +53,7 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 }
 
 export function DemoFlag({ isLive, source }: { isLive?: boolean; source?: string }) {
-  const live = Boolean(isLive) && source === 'live';
+  const live = Boolean(isLive) && String(source || '').toLowerCase() === 'live';
   return <span className={`data-flag ${live ? 'live' : 'demo'}`}>{live ? 'LIVE DATA' : 'DEMO DATA'}</span>;
 }
 

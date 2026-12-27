@@ -20,7 +20,7 @@ export type PairInfo = {
 };
 
 export interface QuoteState {
-  source: 'demo' | 'live';
+  source: 'DEMO' | 'LIVE';
   isLive: boolean;
   last: number;
   change: number;
@@ -261,7 +261,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setQuotes((prev) => ({
       ...prev,
       [symbol]: {
-        source: 'demo',
+        source: 'DEMO',
         isLive: false,
         last: last.close,
         change,

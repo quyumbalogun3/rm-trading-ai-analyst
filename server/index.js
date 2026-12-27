@@ -2,7 +2,7 @@
 // Serves the built React client from dist/ and a small market-data API.
 // This server NEVER executes trades and never places real orders.
 // Live market data is NOT connected by default: every candle response is
-// flagged { source: 'demo', isLive: false } until a real provider adapter is
+// flagged { source: 'DEMO', isLive: false } until a real provider adapter is
 // implemented and credentials are provided.
 
 import express from 'express';
@@ -63,10 +63,14 @@ app.get('/api/pairs', (req, res) => {
   res.json({ source: 'static-instrument-list', count: list.length, pairs: list });
 });
 
-app.get('/api/candles', (req, res) => {
+// Candles endpoint. `/api/market/candles` is the canonical path; `/api/candles`
+// is kept as a backward-compatible alias. Accepts `limit` (canonical) or
+// `count` (alias), clamped to 60..1200. Responses are always DEMO data unless a
+// live provider adapter is implemented ({ source: 'DEMO', isLive: false }).
+function candlesHandler(req, res) {
   const symbol = String(req.query.symbol || '').toUpperCase().trim();
   const timeframe = String(req.query.timeframe || 'H1').toUpperCase().trim();
-  const rawCount = Number(req.query.count || 420);
+  const rawCount = Number(req.query.limit || req.query.count || 420);
   const count = Number.isFinite(rawCount) ? Math.max(60, Math.min(1200, Math.floor(rawCount))) : 420;
 
   if (!getPair(symbol)) {
@@ -79,7 +83,10 @@ app.get('/api/candles', (req, res) => {
   const payload = generateDemoCandles(symbol, timeframe, count);
   res.set('Cache-Control', 'no-store');
   return res.json(payload);
-});
+}
+
+app.get('/api/market/candles', candlesHandler);
+app.get('/api/candles', candlesHandler);
 
 app.get('/api/quote', (req, res) => {
   const symbol = String(req.query.symbol || '').toUpperCase().trim();
