@@ -139,7 +139,7 @@ describe('RM AI Learning System domain', () => {
     const normalized = normalizeSignalPayload(payload({ now }), { now });
     const lastTime = normalized.signal.dataAt;
     const future = [
-      candle(lastTime + H1, 1.1, 1.1018, 1.1002, 1.1015),
+      candle(lastTime + H1, 1.1008, 1.1018, 1.0999, 1.1015),
       candle(lastTime + 2 * H1, 1.1015, 1.112, 1.097, 1.101),
     ];
     const out = evaluateSignalOutcome(normalized.signal, future, { now: now + 2 * H1 });
@@ -244,7 +244,7 @@ describe('RM AI Learning System persistent store', () => {
     const normalized = (await store.readSignal(id)) as any;
     const lastTime = normalized.dataAt;
     const future = [
-      candle(lastTime + H1, 1.27, 1.2718, 1.2702, 1.2715),
+      candle(lastTime + H1, 1.2708, 1.2718, 1.2698, 1.2715),
       candle(lastTime + 2 * H1, 1.2715, 1.282, 1.267, 1.271),
     ];
     const provider = async () => ({
