@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useApp } from '../state/AppContext';
-import { filterInstruments } from '../../shared/instrumentFilter.js';
+import { ACTIVE_MARKETS, getActiveMarket } from '../../shared/activeMarkets.js';
 
 interface NavItem {
   to: string;
@@ -24,8 +24,6 @@ const NAV: { section: string; items: NavItem[] }[] = [
     section: 'Trade',
     items: [
       { to: '/', label: 'Home', icon: I('M3 12l9-8 9 8M5 10v10h14V10'), end: true },
-      { to: '/forex', label: 'Forex', icon: I('M4 7h16M4 12h10M4 17h16M17 10l3 2-3 2') },
-      { to: '/crypto', label: 'Crypto', icon: I('M12 3v18M8 7h6a3 3 0 010 6H8V7zM8 13h7a3 3 0 010 6H8v-6z') },
       { to: '/strategies', label: 'Strategies', icon: I('M4 5h16v4H4zM4 11h16v4H4zM4 17h16v2H4z') },
       { to: '/combine', label: 'Combine 5 Strategies', icon: I('M4 6h4v12H4zM10 6h4v12h-4zM16 6h4v12h-4z') },
       { to: '/chart', label: 'Chart', icon: I('M4 18l4-6 4 3 8-10M4 6v12h16') },
@@ -53,9 +51,8 @@ const NAV: { section: string; items: NavItem[] }[] = [
 
 const BOTTOM_NAV = [
   { to: '/', label: 'Home', icon: I('M3 12l9-8 9 8M5 10v10h14V10'), end: true },
-  { to: '/forex', label: 'Forex', icon: I('M4 7h16M4 12h10M4 17h16M17 10l3 2-3 2') },
-  { to: '/crypto', label: 'Crypto', icon: I('M12 3v18M8 7h6a3 3 0 010 6H8V7zM8 13h7a3 3 0 010 6H8v-6z') },
   { to: '/strategies', label: 'Strategies', icon: I('M4 5h16v4H4zM4 11h16v4H4zM4 17h16v2H4z') },
+  { to: '/combine', label: 'Combine', icon: I('M4 6h4v12H4zM10 6h4v12h-4zM16 6h4v12h-4z') },
   { to: '/chart', label: 'Chart', icon: I('M4 18l4-6 4 3 8-10M4 6v12h16') },
   { to: '/alerts', label: 'Alerts', icon: I('M18 16V11a6 6 0 10-12 0v5l-2 3h16zM10 22h4') },
 ];
@@ -75,7 +72,7 @@ function Logo({ small = false }: { small?: boolean }) {
 }
 
 export default function Layout({ children }: { children: ReactNode }) {
-  const { symbol, setInstrument, status, statusError, settings, alerts, catalog, catalogLoading } = useApp();
+  const { symbol, setInstrument, status, statusError, alerts } = useApp();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -106,13 +103,25 @@ export default function Layout({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [drawerOpen]);
 
+  // Global search is intentionally limited to the three active markets.
+  // The wider catalogue is kept in shared source for future expansion only.
   const matches = useMemo(() => {
-    const q = query.trim();
-    const ranked = q
-      ? filterInstruments(catalog.instruments, { q, sort: 'relevance' })
-      : filterInstruments(catalog.instruments, { sort: 'rank' });
-    return (ranked || []).slice(0, 12);
-  }, [query, catalog.instruments]);
+    const q = query.trim().toLowerCase();
+    return ACTIVE_MARKETS.filter(
+      (m) =>
+        !q ||
+        m.symbol.toLowerCase().includes(q) ||
+        m.name.toLowerCase().includes(q) ||
+        m.categoryLabel.toLowerCase().includes(q)
+    ).map((m) => ({
+      symbol: m.symbol,
+      name: m.name,
+      market: m.market,
+      category: m.categoryLabel,
+      dataStatus: 'active',
+      exchanges: [] as string[],
+    }));
+  }, [query]);
 
   const openCount = alerts.filter((a) => a.enabled && !a.triggeredAt).length;
   const live = Boolean(status?.liveConnected);
@@ -152,7 +161,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             <span className="mode-dot" />
             <div>
               <strong>{live ? 'LIVE DATA CONNECTED' : 'DEMO DATA MODE'}</strong>
-              <small>{live ? 'Streaming market data active' : 'Simulated candles · not live quotes'}</small>
+              <small>{live ? 'Validated Twelve Data candles when connected' : 'DEMO candles · not live quotes'}</small>
             </div>
           </div>
           <p className="sidebar-disclaimer">Analytics only. No real-money order execution.</p>
@@ -186,7 +195,7 @@ export default function Layout({ children }: { children: ReactNode }) {
               }}
               onFocus={() => setSearchOpen(true)}
               onBlur={() => window.setTimeout(() => setSearchOpen(false), 140)}
-              placeholder={`Search ${(catalog.total || 0) > 4 ? `${catalog.total.toLocaleString()} instruments` : "instruments"} (e.g. EUR/USD, BTC, Solana…)`}
+              placeholder={`Search active markets (EUR/USD, GBP/USD, XAU/USD)`}
               aria-label="Search all supported instruments by name, symbol or pair"
             />
             {searchOpen && (
