@@ -87,6 +87,7 @@ export default function Backtest() {
             </select>
           </label>
           <SymbolSelect value={symbol} exchange={exchange} onChange={(s, ex) => setInstrument(s, ex)} />
+            <ExchangeSelect symbol={symbol} />
           <div className="field">
             <span className="field-label">Timeframe</span>
             <TimeframeSelector value={timeframe} onChange={setTimeframe} />

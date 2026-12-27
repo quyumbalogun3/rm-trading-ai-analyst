@@ -71,6 +71,7 @@ export default function TopDown() {
         <div className="page-actions">
           <DemoFlag isLive={status?.liveConnected} source={status?.mode} />
           <SymbolSelect value={symbol} exchange={exchange} onChange={(s, ex) => setInstrument(s, ex)} />
+            <ExchangeSelect symbol={symbol} />
         </div>
       </div>
 

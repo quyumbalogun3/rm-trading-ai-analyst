@@ -136,6 +136,7 @@ export default function Combine5() {
           <div className="control-group">
             <span className="control-label">Pair</span>
             <SymbolSelect value={symbol} exchange={exchange} onChange={(s, ex) => setInstrument(s, ex)} label="" />
+            <ExchangeSelect symbol={symbol} />
           </div>
           <div className="control-group">
             <span className="control-label">Timeframe</span>

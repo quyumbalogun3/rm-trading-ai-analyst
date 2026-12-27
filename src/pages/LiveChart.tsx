@@ -97,6 +97,7 @@ export default function LiveChart() {
         <div className="row" style={{ marginBottom: 10, alignItems: 'flex-end' }}>
           <div style={{ minWidth: 210 }}>
             <SymbolSelect value={symbol} exchange={exchange} onChange={(s, ex) => setInstrument(s, ex)} />
+            <ExchangeSelect symbol={symbol} />
           </div>
           <label className="field" style={{ minWidth: 230, flex: 1 }}>
             <span className="field-label">Overlay levels &amp; markers from</span>

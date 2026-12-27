@@ -68,6 +68,7 @@ export default function AnalyseAll() {
         <div className="row" style={{ alignItems: 'flex-end' }}>
           <div style={{ minWidth: 230 }}>
             <SymbolSelect value={symbol} exchange={exchange} onChange={(s, ex) => setInstrument(s, ex)} />
+            <ExchangeSelect symbol={symbol} />
           </div>
           <div className="field">
             <span className="field-label">Filter signal</span>
