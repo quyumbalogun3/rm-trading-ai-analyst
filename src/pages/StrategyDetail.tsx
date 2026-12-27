@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import CandleChart, { type ChartLevelSet, type IndicatorKey } from '../components/CandleChart';
+import { DrawingControls, DrawingDetails } from '../components/DrawingControls';
 import OverallPairSignal from '../components/OverallPairSignal';
 import { useOverallPairSignal } from '../hooks/useOverallPairSignal';
 import { buildTradeDecision } from '../engine/tradeDecision';
@@ -16,7 +17,12 @@ import { ActionBadge, Card, DemoFlag, Empty, ErrorBox, Spinner, Stat, fmt } from
 import { useApp } from '../state/AppContext';
 import { STRATEGIES, getStrategyById, getStrategyByNumber } from '../engine/strategies/registry';
 import { runStrategy } from '../engine/analysis';
-import { buildStrategyAnnotations } from '../engine/annotations';
+import {
+  allDrawingsVisible,
+  buildStrategyAnnotations,
+  filterStrategyAnnotations,
+  type DrawingVisibility,
+} from '../engine/annotations';
 import { runBacktest } from '../engine/backtest';
 import { analyzeTimeframe } from '../engine/topdown';
 import { loadCandles } from '../api/marketCache';
@@ -91,7 +97,8 @@ export default function StrategyDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { symbol, setInstrument, exchange, pair, timeframe, setTimeframe, candles, candlesLoading, candlesError, reloadCandles, status } = useApp();
-  const [drawingsOn, setDrawingsOn] = useState(true);
+  const [visibility, setVisibility] = useState<DrawingVisibility>(allDrawingsVisible);
+  const drawingsOn = Object.values(visibility).some(Boolean);
   const [mode, setMode] = useState<ViewMode>('single');
   const [byTf, setByTf] = useState<Partial<Record<TimeframeId, Candle[]>>>({});
   const [tdLoading, setTdLoading] = useState(false);
@@ -117,11 +124,11 @@ export default function StrategyDetail() {
   const annotations = useMemo(() => {
     if (!strategy || !run || candles.length < 30) return null;
     try {
-      return buildStrategyAnnotations(strategy, candles, run);
+      return buildStrategyAnnotations(strategy, candles, run, { timeframe });
     } catch {
       return null;
     }
-  }, [strategy, run, candles]);
+  }, [strategy, run, candles, timeframe]);
 
   const backtest = useMemo(() => {
     if (!strategy || candles.length < 100) return null;
@@ -199,11 +206,15 @@ export default function StrategyDetail() {
   }
 
   const setup = run?.setup ?? null;
-  const levels = drawingsOn ? annotations?.levels ?? null : null;
-  const zones = drawingsOn ? annotations?.zones ?? [] : [];
-  const markers = drawingsOn ? annotations?.markers ?? [] : [];
-  const structures = drawingsOn ? annotations?.structures ?? [] : [];
-  const legend = drawingsOn ? annotations?.legend ?? [] : [];
+  const shown = useMemo(
+    () => (annotations ? filterStrategyAnnotations(annotations, visibility) : null),
+    [annotations, visibility]
+  );
+  const levels = shown?.levels ?? null;
+  const zones = shown?.zones ?? [];
+  const markers = shown?.markers ?? [];
+  const structures = shown?.structures ?? [];
+  const legend = shown?.legend ?? [];
 
   const overallDecision = useMemo(() => (overallSignal ? buildTradeDecision(overallSignal) : null), [overallSignal]);
   const overallLevelSets = useMemo<ChartLevelSet[]>(() => {
@@ -311,7 +322,7 @@ export default function StrategyDetail() {
             type="button"
             className={`mode-btn ${drawingsOn ? 'active' : ''}`}
             aria-pressed={drawingsOn}
-            onClick={() => setDrawingsOn((v) => !v)}
+            onClick={() => setVisibility(drawingsOn ? { ...allDrawingsVisible(), bos: false, choch: false, fvgBullish: false, fvgBearish: false, supply: false, demand: false, orderBlock: false, liquiditySweep: false, sr: false, levels: false } : allDrawingsVisible())}
           >
             {drawingsOn ? 'Drawings ON' : 'Drawings OFF'}
           </button>
@@ -349,6 +360,8 @@ export default function StrategyDetail() {
               timeframe={timeframe}
               height={460}
             />
+            <DrawingControls visibility={visibility} onChange={setVisibility} />
+            <DrawingDetails structures={structures} zones={zones} digits={digits} title="Strategy drawings" />
             <div className="drawing-legend" aria-label="Drawings shown on this chart">
               {legend.length === 0 ? (
                 <span className="mute small">No drawings are supported by the current analysis for this strategy.</span>
