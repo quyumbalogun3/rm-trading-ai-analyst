@@ -361,6 +361,22 @@ export default function CandleChart({
       placedLabels.push({ x, y: y - h / 2, w, h });
       return y;
     };
+    // Strict variant for long structure/zone labels: skip the label instead of
+    // stacking it on top of another one. Boxes and price scales stay readable.
+    const placeLabelStrict = (x: number, y: number, w: number, h: number): number | null => {
+      const hits = (cy: number) =>
+        placedLabels.some((p) => !(x + w < p.x || x > p.x + p.w || cy + h / 2 < p.y || cy - h / 2 > p.y + p.h));
+      for (let step = 0; step <= 20; step += 1) {
+        for (const cand of step === 0 ? [y] : [y - step * 14, y + step * 14]) {
+          const cy = Math.min(priceBottom - h / 2 - 1, Math.max(priceTop + h / 2 + 1, cand));
+          if (!hits(cy)) {
+            placedLabels.push({ x, y: cy - h / 2, w, h });
+            return cy;
+          }
+        }
+      }
+      return null;
+    };
 
     // ---- price grid + axis labels
     const step = niceStep(hi - lo, Math.max(4, Math.round(priceH / 52)));
@@ -481,16 +497,37 @@ export default function CandleChart({
       ctx.setLineDash([]);
       if (x2 - x1 > 38) {
         const tf = s.timeframe ? ` ${s.timeframe}` : '';
-        const midPrice = ((s.high + s.low) / 2).toFixed(Math.max(2, Math.min(digits, 5)));
+        const p2 = Math.max(2, Math.min(digits, 5));
+        const lo = s.low.toFixed(p2);
+        const hi = s.high.toFixed(p2);
+        const dir = s.bias === 'bullish' ? 'Bullish' : s.bias === 'bearish' ? 'Bearish' : '';
+        const kindLabel =
+          s.kind === 'fvg'
+            ? `${dir} FVG`
+            : s.kind === 'order_block'
+              ? `${s.bias === 'bullish' ? 'Bull ' : 'Bear '}OB`
+              : s.kind === 'supply'
+                ? 'Supply zone'
+                : s.kind === 'demand'
+                  ? 'Demand zone'
+                  : s.kind === 'bos'
+                    ? `BOS ${s.bias === 'bullish' ? '↑' : '↓'}`
+                    : s.kind === 'choch'
+                      ? `CHOCH ${s.bias === 'bullish' ? '↑' : '↓'}`
+                      : s.label;
         const isZone = s.kind === 'fvg' || s.kind === 'supply' || s.kind === 'demand' || s.kind === 'order_block';
-        const origin = s.tag ? '' : s.strategy ? `${s.strategy}: ` : '';
-        const label = isZone ? `${origin}${s.label}${tf} ${midPrice}` : `${origin}${s.label}${tf}`;
+        const origin = s.tag ? `${s.tag} ` : s.strategy ? `${s.strategy} · ` : '';
+        const label = isZone
+          ? `${kindLabel} ${lo}–${hi}${tf} · ${origin}`.trim()
+          : `${kindLabel}${tf}${origin ? ` · ${origin.trim()}` : ''}`;
         const tw = ctx.measureText(label).width;
-        const ly = placeLabel(x1 + 4, yTop + 8, tw + 6, 13);
-        ctx.fillStyle = 'rgba(6, 14, 27, 0.78)';
-        ctx.fillRect(x1 + 3, ly - 7, tw + 6, 13);
+        const lx = Math.max(padL + 2, Math.min(x1 + 4, padL + plotW - tw - 8));
+        const ly = placeLabelStrict(lx, yTop + 8, tw + 6, 13);
+        if (ly === null) continue;
+        ctx.fillStyle = 'rgba(6, 14, 27, 0.82)';
+        ctx.fillRect(lx - 1, ly - 7, tw + 6, 13);
         ctx.fillStyle = col.text;
-        ctx.fillText(label, x1 + 6, ly);
+        ctx.fillText(label, lx + 2, ly);
       }
     }
     ctx.restore();
