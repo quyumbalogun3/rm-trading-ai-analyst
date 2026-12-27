@@ -1,12 +1,19 @@
-// Shared market controls: timeframe selector, pair selector, watchlist.
+// Shared market controls restricted to the three active RM markets:
+// EUR/USD, GBP/USD and XAU/USD. No other pair is selectable.
 
 import { TIMEFRAMES } from '../../shared/timeframes.js';
-import { PAIRS, GROUP_LABELS, getPairsByGroup } from '../../shared/pairs.js';
+import { ACTIVE_MARKETS, getActiveMarket, getActivePair } from '../../shared/activeMarkets.js';
 import type { TimeframeId } from '../engine/types';
-import { useApp } from '../state/AppContext';
-import InstrumentPicker from './InstrumentPicker';
 
-export function TimeframeSelector({ value, onChange, allowAll = false }: { value: TimeframeId; onChange: (tf: TimeframeId) => void; allowAll?: boolean }) {
+export function TimeframeSelector({
+  value,
+  onChange,
+  allowAll = false,
+}: {
+  value: TimeframeId;
+  onChange: (tf: TimeframeId) => void;
+  allowAll?: boolean;
+}) {
   return (
     <div className="tf-selector" role="tablist" aria-label="Timeframe">
       {(TIMEFRAMES as { id: TimeframeId; name: string }[]).map((tf) => (
@@ -30,8 +37,7 @@ export function TimeframeSelector({ value, onChange, allowAll = false }: { value
 export function SymbolSelect({
   value,
   onChange,
-  label = 'Currency pair',
-  exchange,
+  label = 'Trading market',
   compact = false,
 }: {
   value: string;
@@ -40,41 +46,43 @@ export function SymbolSelect({
   exchange?: string | null;
   compact?: boolean;
 }) {
-  return <InstrumentPicker value={value} exchange={exchange} onChange={onChange} label={label} compact={compact} />;
-}
-
-// Exchange / listing source for instruments that appear on multiple connected
-// exchanges. Analysis candles stay DEMO but are seeded per exchange listing.
-export function ExchangeSelect({ symbol }: { symbol?: string }) {
-  const { pair, exchange, setExchange } = useApp();
-  const target = symbol && symbol !== pair.symbol ? null : pair;
-  if (!target) return null;
-  const listings = Array.isArray(target.exchanges) ? target.exchanges : [];
-  if (target.market !== 'crypto' || listings.length === 0) return null;
-  const active = exchange && listings.includes(exchange) ? exchange : target.primaryExchange || listings[0];
-  const nameOf = (id: string) => (id === 'kraken' ? 'Kraken' : id === 'okx' ? 'OKX' : id.charAt(0).toUpperCase() + id.slice(1));
-  if (listings.length === 1) {
-    return (
-      <div className="exchange-note">
-        <span className="field-label">Exchange listing</span>
-        <span className="exchange-single">{nameOf(listings[0])}</span>
-      </div>
-    );
-  }
   return (
-    <label className="field exchange-field">
-      <span className="field-label">Exchange listing</span>
-      <select value={active || ''} onChange={(e) => setExchange(e.target.value || null)} aria-label="Exchange listing source">
-        {listings.map((id) => (
-          <option key={id} value={id}>
-            {nameOf(id)}
+    <label className={`active-market-select ${compact ? 'compact' : ''}`}>
+      {label ? <span>{label}</span> : null}
+      <select
+        aria-label={label || 'Trading market'}
+        value={getActiveMarket(value)?.symbol || 'EUR/USD'}
+        onChange={(e) => onChange(e.target.value, null)}
+      >
+        {ACTIVE_MARKETS.map((m) => (
+          <option key={m.symbol} value={m.symbol}>
+            {m.symbol} — {m.name}
           </option>
         ))}
       </select>
-      <span className="exchange-hint">Listed on {listings.length} connected exchanges · analysis is DEMO</span>
     </label>
   );
 }
+
+// The three active markets are single-source Twelve Data instruments, so there
+// is no exchange listing selector to show.
+export function ExchangeSelect(_props: { symbol?: string }) {
+  return null;
+}
+
+export const ALL_PAIRS = ACTIVE_MARKETS.map((m) => {
+  const p = getActivePair(m.symbol);
+  return {
+    symbol: m.symbol,
+    name: m.name,
+    group: m.category === 'metal' ? 'metal' : 'major',
+    digits: p?.digits ?? 5,
+    base: p?.base ?? m.symbol.split('/')[0],
+    quote: p?.quote ?? 'USD',
+    pipSize: p?.pipSize ?? (m.symbol === 'XAU/USD' ? 0.1 : 0.0001),
+    demoBase: p?.demoBase ?? 1,
+  };
+});
 
 export function PairCard({
   info,
@@ -82,57 +90,58 @@ export function PairCard({
   selected,
   onClick,
 }: {
-  info: { symbol: string; name: string; group: string; digits: number };
-  quote?: { last: number; change: number; changePct: number; source: 'DEMO' | 'LIVE' };
+  info: { symbol: string; name: string; group?: string; digits?: number };
+  quote?: { last: number; change: number; changePct: number; source?: string };
   selected?: boolean;
   onClick?: () => void;
 }) {
-  const dir = quote ? (quote.change > 0 ? 'up' : quote.change < 0 ? 'down' : 'flat') : 'flat';
+  const digits = info.digits ?? (info.symbol === 'XAU/USD' ? 2 : 5);
+  const changeClass = quote && quote.change < 0 ? 'down' : 'up';
   return (
-    <button type="button" className={`pair-card ${selected ? 'selected' : ''}`} onClick={onClick} aria-pressed={selected}>
-      <div className="pair-card-top">
-        <div>
-          <div className="pair-symbol">{info.symbol}</div>
-          <div className="pair-name">{info.name}</div>
-        </div>
-        <span className={`pill ${info.group === 'major' ? 'pill-gold' : info.group === 'minor' ? '' : 'pill-mute'}`}>{info.group}</span>
-      </div>
-      <div className="pair-meta">
-        <span className="pair-price">{quote ? quote.last.toFixed(info.digits) : '—'}</span>
-        {quote ? (
-          <span className={dir}>
+    <button
+      type="button"
+      className={`pair-card ${selected ? 'selected' : ''}`}
+      aria-pressed={Boolean(selected)}
+      onClick={onClick}
+    >
+      <span className="pair-top">
+        <strong>{info.symbol}</strong>
+        <span className={`pair-source ${quote?.source === 'LIVE' ? 'live' : 'demo'}`}>
+          {quote?.source === 'LIVE' ? 'LIVE' : 'DEMO'}
+        </span>
+      </span>
+      <span className="pair-name">{info.name}</span>
+      {quote ? (
+        <>
+          <span className="pair-price">{quote.last.toFixed(digits)}</span>
+          <span className={`pair-change ${changeClass}`}>
             {quote.change >= 0 ? '+' : ''}
-            {quote.change.toFixed(info.digits)} ({quote.changePct >= 0 ? '+' : ''}
+            {quote.change.toFixed(digits)} ({quote.changePct >= 0 ? '+' : ''}
             {quote.changePct.toFixed(2)}%)
           </span>
-        ) : (
-          <span className="mute">loading…</span>
-        )}
-      </div>
+        </>
+      ) : (
+        <span className="pair-change mute">Waiting for market data…</span>
+      )}
     </button>
   );
 }
 
 export function Watchlist({ selected, onSelect }: { selected: string; onSelect: (s: string) => void }) {
   return (
-    <div className="stack">
-      {(['major', 'minor', 'exotic'] as const).map((g) => {
-        const pairs = getPairsByGroup(g) as { symbol: string; name: string; group: 'major' | 'minor' | 'exotic'; digits: number; base: string; quote: string; pipSize: number; demoBase: number }[];
-        return (
-          <div key={g}>
-            <div className="pair-group-title">
-              {GROUP_LABELS[g as keyof typeof GROUP_LABELS]} · {pairs.length}
-            </div>
-            <div className="grid grid-auto">
-              {pairs.map((p) => (
-                <PairCard key={p.symbol} info={p} quote={undefined} selected={p.symbol === selected} onClick={() => onSelect(p.symbol)} />
-              ))}
-            </div>
-          </div>
-        );
-      })}
+    <div className="watchlist" role="list" aria-label="Active markets">
+      {ACTIVE_MARKETS.map((m) => (
+        <button
+          key={m.symbol}
+          type="button"
+          role="listitem"
+          className={`watch-row ${selected === m.symbol ? 'active' : ''}`}
+          onClick={() => onSelect(m.symbol)}
+        >
+          <strong>{m.symbol}</strong>
+          <span>{m.categoryLabel}</span>
+        </button>
+      ))}
     </div>
   );
 }
-
-export const ALL_PAIRS = PAIRS as { symbol: string; name: string; group: 'major' | 'minor' | 'exotic'; digits: number; base: string; quote: string; pipSize: number; demoBase: number }[];

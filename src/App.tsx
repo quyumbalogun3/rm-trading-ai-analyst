@@ -22,8 +22,8 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Dashboard />} />
         <Route path="/chart" element={<LiveChart />} />
-        <Route path="/forex" element={<Dashboard marketProp="forex" />} />
-        <Route path="/crypto" element={<Dashboard marketProp="crypto" />} />
+        <Route path="/forex" element={<Navigate to="/" replace />} />
+        <Route path="/crypto" element={<Navigate to="/" replace />} />
         <Route path="/live-chart" element={<Navigate to="/chart" replace />} />
         <Route path="/strategies" element={<Strategies />} />
         <Route path="/strategies/:id" element={<StrategyDetail />} />
