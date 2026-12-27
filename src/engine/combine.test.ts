@@ -110,7 +110,7 @@ function assertSlotReflects(
 
   // --- buy/sell markers (latest 3 per strategy, identical ones drawn once) ---
   const recent = [...freshAnn.markers].sort((a, b) => a.index - b.index).slice(-3);
-  const taggedMarkers = res.chart.markers.filter((m) => m.label.startsWith(`${tag} `));
+  const taggedMarkers = res.chart.markers.filter((m) => (m.label ?? '').startsWith(`${tag} `));
   expect(taggedMarkers.length).toBeLessThanOrEqual(3);
   for (const drawn of taggedMarkers) {
     expect(drawn.color).toBe(color);
