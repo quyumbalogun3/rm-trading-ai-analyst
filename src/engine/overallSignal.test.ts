@@ -13,6 +13,7 @@ import {
 } from './overallSignal';
 import { STRATEGIES } from './strategies/registry';
 import { buildTradeDecision, validateTradeLevels } from './tradeDecision';
+import type { CandleProvenanceInput } from './provenance';
 import { generateDemoCandles } from '../../server/demoMarket.js';
 import type {
   Action,
@@ -782,8 +783,8 @@ describe('RM OVERALL TRADE DECISION and LIVE provenance across all strategies', 
 
   it('never labels the overall decision LIVE when any required timeframe is DEMO', () => {
     const now = Date.now();
-    const liveMark = { source: 'LIVE' as const, isLive: true, provider: 'twelve-data' };
-    const topDownProvenance: Partial<Record<TimeframeId, typeof liveMark>> = {};
+    const liveMark: CandleProvenanceInput = { source: 'LIVE', isLive: true, provider: 'twelve-data' };
+    const topDownProvenance: Partial<Record<TimeframeId, CandleProvenanceInput>> = {};
     for (const tf of TF_ORDER) topDownProvenance[tf] = liveMark;
     topDownProvenance.M1 = { source: 'DEMO', isLive: false, provider: null };
     const r = analyzeOverallPairSignal({
