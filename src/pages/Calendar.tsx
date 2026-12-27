@@ -135,7 +135,7 @@ export default function Calendar() {
         </div>
 
         <div className="table-wrap">
-          <table className="data-table">
+          <table className="data">
             <thead>
               <tr>
                 <th>When</th>

@@ -141,7 +141,7 @@ export default function Compare() {
           </div>
         ) : (
           <div className="table-wrap">
-            <table className="data-table">
+            <table className="data">
               <thead>
                 <tr>
                   <th>#</th>
