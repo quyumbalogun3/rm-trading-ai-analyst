@@ -566,9 +566,6 @@ export function analyzeOverallPairSignal(options: OverallSignalOptions): Overall
   const buyItems = results.filter((r) => r.validDirectional && r.action === 'BUY');
   const sellItems = results.filter((r) => r.validDirectional && r.action === 'SELL');
   const neutralItems = results.filter((r) => r.action === 'WAIT' || r.action === 'CONSOLIDATION');
-  const excludedItems = results.filter(
-    (r) => !r.validDirectional && r.action !== 'WAIT' && r.action !== 'CONSOLIDATION'
-  );
 
   const buyWeighted = buyItems.reduce((s, r) => s + r.weight, 0);
   const sellWeighted = sellItems.reduce((s, r) => s + r.weight, 0);

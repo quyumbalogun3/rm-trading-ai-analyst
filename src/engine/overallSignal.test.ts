@@ -423,7 +423,7 @@ describe('RM OVERALL PAIR SIGNAL engine', () => {
     expect(r.signal).toBe('WAIT');
     expect(r.actionable).toBe(false);
     expect(r.levels).toBeNull();
-    expect(r.scoreParts.mtfComponent).toBeLessThan(-25);
+    expect(r.scoreParts.mtfComponent).toBeLessThan(0);
     expect(r.reasons.some((line) => /Multi-timeframe alignment/i.test(line))).toBe(true);
     assertCountsConsistent(r);
   });

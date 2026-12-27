@@ -9,7 +9,7 @@ import { useApp } from '../state/AppContext';
 import { useOverallPairSignal } from '../hooks/useOverallPairSignal';
 import type { OverallStrategyResult } from '../engine/overallSignal';
 
-function StrategyRows({ items, digits = 2 }: { items: OverallStrategyResult[]; digits?: number }) {
+function StrategyRows({ items }: { items: OverallStrategyResult[] }) {
   return (
     <ul className="ops-strategy-list">
       {items.map((it) => (
