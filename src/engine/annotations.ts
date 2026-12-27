@@ -92,10 +92,6 @@ export function buildTradeLevels(setup: StrategySetup): ChartLevels | null {
 
 const RECENT_WINDOW = 180;
 
-function clampIndex(i: number, n: number): number {
-  return Math.max(0, Math.min(n - 1, i));
-}
-
 /**
  * Detect market structure from the supplied candles. Detectors are pure and
  * deterministic so the same series always produces the same drawings.
