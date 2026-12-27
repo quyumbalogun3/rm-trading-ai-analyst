@@ -98,11 +98,11 @@ export function validateTradeLevels(action: 'BUY' | 'SELL' | 'WAIT', levels: Val
   }
   if (!(levels.riskReward > 0)) errors.push('Risk-to-reward must be greater than zero');
   const risk = Math.abs(levels.entry - levels.stopLoss);
-  const reward = Math.abs(levels.tp1 - levels.entry);
+  const reward = Math.abs(levels.tp2 - levels.entry);
   if (risk > 0 && reward > 0) {
     const computed = reward / risk;
     if (!Number.isFinite(computed) || Math.abs(computed - levels.riskReward) > Math.max(0.15, computed * 0.25)) {
-      errors.push('Displayed risk-to-reward does not match TP1 distance / SL distance');
+      errors.push('Displayed risk-to-reward does not match TP2 distance / SL distance');
     }
   }
   return { valid: errors.length === 0, errors };

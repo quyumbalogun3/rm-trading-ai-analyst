@@ -578,7 +578,15 @@ describe('RM OVERALL PAIR SIGNAL engine', () => {
     expect(mismatched.dataStatus).toBe('DEMO');
     expect(mismatched.liveReady).toBe(false);
 
-    const live = analyzeOverallPairSignal({ ...opts, dataSource: 'LIVE', isLive: true });
+    const liveMark = { source: 'LIVE' as const, isLive: true, provider: 'Twelve Data' };
+    const topDownProvenance = Object.fromEntries(TF_ORDER.map((tf) => [tf, liveMark])) as Partial<Record<TimeframeId, typeof liveMark>>;
+    const live = analyzeOverallPairSignal({
+      ...opts,
+      provenance: liveMark,
+      topDownProvenance,
+      dataSource: 'LIVE',
+      isLive: true,
+    });
     expect(live.dataStatus).toBe('LIVE');
     expect(live.liveReady).toBe(true);
     expect(live.demoNotice).toBeNull();
