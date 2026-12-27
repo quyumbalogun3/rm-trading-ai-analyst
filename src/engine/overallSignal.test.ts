@@ -717,7 +717,7 @@ describe('RM OVERALL TRADE DECISION and LIVE provenance across all strategies', 
     const wait = buildTradeDecision(waitSignal);
     expect(wait.action).toBe('WAIT');
     expect(wait.levels).toBeNull();
-    expect(wait.blockReason).toBeTruthy();
+    expect(wait.explanation.join(' ')).toMatch(/WAIT/);
     expect(wait.missingConfirmations.length).toBeGreaterThan(0);
     expect(wait.whatChangesDecision.length).toBeGreaterThan(0);
     // WAIT with invented levels is rejected; malformed direction levels fail too.
