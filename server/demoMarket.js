@@ -69,7 +69,9 @@ export function generateDemoCandles(symbol, timeframe, count = 420) {
   const baseVolume = Math.round(900 + 1400 * Math.pow(tf.minutes, 0.2));
 
   const candles = [];
-  let price = pair.demoBase * (1 - sigma * 2.5 * (rng() - 0.35));
+  // sigma is an absolute price delta, so shift the base price by it directly.
+  // (Multiplying demoBase by sigma produced negative prices for high-priced assets.)
+  let price = pair.demoBase - sigma * 2.5 * (rng() - 0.35);
   let regimeDrift = 0;
   let regimeLeft = 0;
   let regimeSign = rng() > 0.5 ? 1 : -1;

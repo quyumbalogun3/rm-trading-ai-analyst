@@ -48,6 +48,21 @@ describe('demo market data', () => {
     }
   });
 
+  it('keeps every demo series positive and near its reference price, including crypto', () => {
+    for (const p of PAIRS) {
+      for (const tf of TIMEFRAME_IDS) {
+        const series = demo(p.symbol, tf, 420);
+        for (const c of series) {
+          expect(c.low).toBeGreaterThan(0);
+          expect(c.high).toBeGreaterThanOrEqual(c.low);
+        }
+      }
+    }
+    const btc = demo('BTC/USD', 'H1', 420).map((c) => c.close);
+    expect(Math.min(...btc)).toBeGreaterThan(67500 * 0.5);
+    expect(Math.max(...btc)).toBeLessThan(67500 * 2);
+  });
+
   it('covers the listed major, minor and exotic pairs', () => {
     expect(MAJOR_SYMBOLS).toEqual(['EUR/USD', 'GBP/USD', 'USD/JPY', 'AUD/USD', 'USD/CAD', 'NZD/USD']);
     for (const symbol of MAJOR_SYMBOLS) expect(getPair(symbol)).toBeTruthy();
