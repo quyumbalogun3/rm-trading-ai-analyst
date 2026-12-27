@@ -56,10 +56,12 @@ export function filterInstruments(list, opts = {}) {
     if (market && market !== 'all' && inst.market !== market) continue;
     if (category && category !== 'all' && inst.category !== category) continue;
     if (exchange && exchange !== 'all') {
-      const listed = Array.isArray(inst.exchanges) && inst.exchanges.includes(exchange);
+      const exchangeList = Array.isArray(inst.exchanges) ? inst.exchanges : [];
       if (exchange === 'builtin') {
-        if (listed) continue;
-      } else if (!listed) {
+        const sources = Array.isArray(inst.sources) ? inst.sources : [];
+        const isBuiltin = sources.length > 0 ? sources.includes('static-catalog') : exchangeList.length === 0;
+        if (!isBuiltin) continue;
+      } else if (!exchangeList.includes(exchange)) {
         continue;
       }
     }
