@@ -8,6 +8,16 @@ import { filterInstruments } from '../../shared/instrumentFilter.js';
 import { buildCatalog, pickListing } from '../../server/instruments.js';
 
 type Inst = { symbol: string; name: string; market: string; category: string; [k: string]: unknown };
+type CatalogMergeInput = {
+  staticList?: Inst[];
+  krakenListings?: Array<Record<string, unknown>>;
+  okxListings?: Array<Record<string, unknown>>;
+  coingecko?: Array<Record<string, unknown>>;
+};
+type CatalogMergeResult = { instruments: Inst[]; dynamicCount: number; total: number };
+// buildCatalog lives in an untyped JS module whose default [] parameters infer as
+// never[]; this wrapper gives the tests the real options/result contract.
+const mergeCatalog = buildCatalog as unknown as (input: CatalogMergeInput) => CatalogMergeResult;
 
 const staticList = (): Inst[] => staticInstruments() as Inst[];
 
@@ -163,11 +173,7 @@ describe('server catalogue merge from exchange discoveries', () => {
   ];
 
   it('merges live listings onto built-in coins and adds coins only at real providers', () => {
-    const cat = buildCatalog({ staticList: staticList(), krakenListings: kraken, okxListings: okx, coingecko }) as {
-      instruments: Inst[];
-      dynamicCount: number;
-      total: number;
-    };
+    const cat = mergeCatalog({ staticList: staticList(), krakenListings: kraken, okxListings: okx, coingecko });
     const bySymbol = new Map(cat.instruments.map((i) => [i.symbol, i]));
 
     const solUsd = bySymbol.get('SOL/USD');
@@ -195,7 +201,7 @@ describe('server catalogue merge from exchange discoveries', () => {
   });
 
   it('selects the preferred USD listing when an exchange has multiple quotes', () => {
-    const cat = buildCatalog({
+    const cat = mergeCatalog({
       staticList: [],
       okxListings: [
         ...okx,
@@ -211,7 +217,7 @@ describe('server catalogue merge from exchange discoveries', () => {
           listedAt: null,
         },
       ],
-    }) as { instruments: Inst[] };
+    });
     const sol = cat.instruments.find((i) => i.symbol === 'SOL/USD')!;
     const best = pickListing(sol, 'okx') as { marketSymbol: string };
     expect(best.marketSymbol).toBe('SOL-USD');
