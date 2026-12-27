@@ -38,6 +38,17 @@ import {
   type TimeframeAnalysis,
 } from './topdown';
 import { clamp, roundPrice } from './strategies/helpers';
+import {
+  REQUIRED_TOP_DOWN_TIMEFRAMES,
+  buildCompositeProvenance,
+  normalizeCandleProvenance,
+  strategyProvenanceFor,
+  type CandleProvenance,
+  type CandleProvenanceInput,
+  type CompositeProvenance,
+  type StrategyProvenance,
+} from './provenance';
+import { validateTradeLevels } from './tradeDecision';
 
 export type OverallSignalAction = 'BUY' | 'SELL' | 'WAIT';
 
@@ -52,6 +63,10 @@ export interface OverallSignalOptions {
   /** Payload provenance; defaults to DEMO when omitted. */
   dataSource?: 'DEMO' | 'LIVE';
   isLive?: boolean;
+  /** Verified metadata for the selected timeframe payload. */
+  provenance?: CandleProvenanceInput | null;
+  /** Verified metadata for each independent top-down timeframe payload. */
+  topDownProvenance?: Partial<Record<TimeframeId, CandleProvenanceInput>>;
   /** Clock override used for stale-data validation/tests. */
   now?: number;
 }
@@ -76,6 +91,13 @@ export interface OverallStrategyResult {
   weight: number;
   excludedReason: string | null;
   reasons: string[];
+  timeframe?: TimeframeId;
+  source?: 'LIVE' | 'DEMO' | 'UNAVAILABLE';
+  isLive?: boolean;
+  provider?: string | null;
+  latestCandleAt?: string | null;
+  candleCount?: number;
+  dataValid?: boolean;
 }
 
 export interface OverallTimeframeRow {
@@ -91,6 +113,10 @@ export interface OverallTimeframeRow {
   /** agrees = supports the overall direction; conflicts = opposes it. */
   stance: 'agrees' | 'conflicts' | 'neutral';
   reasons: string[];
+  source?: 'LIVE' | 'DEMO' | 'UNAVAILABLE';
+  isLive?: boolean;
+  latestCandleAt?: string | null;
+  provider?: string | null;
 }
 
 export interface OverallConfidencePart {
@@ -167,6 +193,8 @@ export interface OverallPairSignal {
   reasons: string[];
   levels: OverallTradeLevels | null;
   levelSources: string[];
+  provenance: CompositeProvenance;
+  strategyProvenance: StrategyProvenance[];
 }
 
 const TF_ORDER: TimeframeId[] = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 'W1'];
@@ -203,9 +231,22 @@ function emptyCounts() {
   return { buy: 0, sell: 0, wait: 0, consolidation: 0, noSetup: 0, invalid: 0 };
 }
 
-function baseResult(options: OverallSignalOptions): OverallPairSignal {
+function baseResult(options: OverallSignalOptions, composite?: CompositeProvenance): OverallPairSignal {
   const { symbol = '', exchange = null, timeframe, dataSource = 'DEMO', isLive = false } = options;
-  const liveStatus = Boolean(isLive) && dataSource === 'LIVE';
+  const liveStatus = Boolean(isLive) && dataSource === 'LIVE' && (!composite || composite.dataStatus === 'LIVE');
+  const status = composite ? composite.dataStatus : liveStatus ? 'LIVE' : 'DEMO';
+  const fallbackProvenance: CompositeProvenance = composite ?? {
+    dataStatus: status,
+    liveReady: liveStatus,
+    provider: null,
+    latestCandleAt: null,
+    requiredTimeframes: [timeframe],
+    timeframes: {},
+    missingTimeframes: [],
+    demoTimeframes: status === 'DEMO' ? [timeframe] : [],
+    liveTimeframes: status === 'LIVE' ? [timeframe] : [],
+    note: status === 'DEMO' ? 'DEMO candles are illustrative, not a live recommendation.' : null,
+  };
   return {
     valid: false,
     signal: 'WAIT',
@@ -213,11 +254,13 @@ function baseResult(options: OverallSignalOptions): OverallPairSignal {
     confidence: 0,
     confidenceExplanation: 'No overall signal was calculated because the market data is unavailable or invalid.',
     confidenceParts: [],
-    dataStatus: liveStatus ? 'LIVE' : 'DEMO',
-    liveReady: liveStatus,
-    demoNotice: liveStatus
+    dataStatus: status,
+    liveReady: status === 'LIVE' && liveStatus,
+    demoNotice: status === 'LIVE'
       ? null
-      : 'Calculated from simulated DEMO candles — not a live trading recommendation. Connect a live market-data provider before trading this signal.',
+      : status === 'DEMO'
+        ? `Calculated from DEMO or mixed-source candles — not a live trading recommendation.${fallbackProvenance.note ? ` ${fallbackProvenance.note}` : ''}`
+        : null,
     blockReason: null,
     symbol,
     exchange,
@@ -247,11 +290,13 @@ function baseResult(options: OverallSignalOptions): OverallPairSignal {
     reasons: [],
     levels: null,
     levelSources: [],
+    provenance: fallbackProvenance,
+    strategyProvenance: [],
   };
 }
 
-function blockedResult(options: OverallSignalOptions, reason: string, dataUnavailable: boolean): OverallPairSignal {
-  const base = baseResult(options);
+function blockedResult(options: OverallSignalOptions, reason: string, dataUnavailable: boolean, composite?: CompositeProvenance): OverallPairSignal {
+  const base = baseResult(options, composite);
   if (dataUnavailable) {
     base.dataStatus = 'UNAVAILABLE';
     base.demoNotice = null;
@@ -531,21 +576,64 @@ function consensusLevels(side: 'BUY' | 'SELL', items: LevelSource[]): OverallTra
 export function analyzeOverallPairSignal(options: OverallSignalOptions): OverallPairSignal {
   const { strategies, candles, timeframe, topDown } = options;
   const now = Number.isFinite(options.now) ? (options.now as number) : Date.now();
+  const symbol = options.symbol ?? '';
+
+  // Build verified provenance before scoring. LIVE is never inferred from the
+  // provider status alone; every required timeframe must carry evidence.
+  const currentProvenance: CandleProvenance = normalizeCandleProvenance(options.provenance, {
+    symbol,
+    timeframe,
+    candles: Array.isArray(candles) ? candles : [],
+  });
+  const topDownInput: Partial<Record<TimeframeId, Candle[]>> = topDown && Object.keys(topDown).length > 0
+    ? { ...topDown, [timeframe]: candles }
+    : {};
+  const required: TimeframeId[] = topDown && Object.keys(topDown).length > 0
+    ? REQUIRED_TOP_DOWN_TIMEFRAMES
+    : [timeframe];
+  const tfProvenance: Partial<Record<TimeframeId, CandleProvenance>> = {};
+  for (const tf of required) {
+    if (tf === timeframe) {
+      tfProvenance[tf] = currentProvenance;
+      continue;
+    }
+    const series = topDownInput[tf] ?? [];
+    const input = options.topDownProvenance?.[tf] ?? { source: 'DEMO', isLive: false };
+    tfProvenance[tf] = normalizeCandleProvenance(input, { symbol, timeframe: tf, candles: series });
+  }
+  const composite = buildCompositeProvenance({
+    symbol,
+    current: currentProvenance,
+    timeframes: tfProvenance,
+    requiredTimeframes: required,
+  });
+  const effectiveOptions: OverallSignalOptions = {
+    ...options,
+    dataSource: composite.dataStatus === 'LIVE' ? 'LIVE' : 'DEMO',
+    isLive: composite.liveReady,
+  };
 
   const dataError = validateCandles(candles, timeframe, now);
   if (dataError) {
-    const unavailable =
-      !Array.isArray(candles) ||
-      candles.length === 0 ||
-      options.dataSource === undefined && false;
-    return blockedResult(options, dataError, Boolean(unavailable));
+    const unavailable = composite.dataStatus === 'UNAVAILABLE' || !Array.isArray(candles) || candles.length === 0;
+    return blockedResult(effectiveOptions, dataError, unavailable, composite);
   }
 
-  const base = baseResult(options);
+  const base = baseResult(effectiveOptions, composite);
   base.valid = true;
 
   // --- 1. Every strategy evaluated independently -------------------------
-  const results: OverallStrategyResult[] = strategies.map((strategy) => evaluateStrategy(strategy, candles));
+  const results: OverallStrategyResult[] = strategies.map((strategy) => evaluateStrategy(strategy, candles)).map((r) => ({
+    ...r,
+    timeframe,
+    source: composite.dataStatus === 'UNAVAILABLE' ? 'UNAVAILABLE' : currentProvenance.source,
+    isLive: currentProvenance.isLive,
+    provider: currentProvenance.provider,
+    latestCandleAt: currentProvenance.latestCandleAt,
+    candleCount: currentProvenance.candleCount,
+    dataValid: composite.dataStatus !== 'UNAVAILABLE',
+  }));
+  base.strategyProvenance = strategyProvenanceFor({ strategies, timeframe, provenance: currentProvenance });
   const counts = emptyCounts();
   for (const r of results) {
     if (r.action === 'NO SETUP') {
@@ -664,8 +752,14 @@ export function analyzeOverallPairSignal(options: OverallSignalOptions): Overall
     }
   }
 
-  const signal: OverallSignalAction = !gateFailed && sideWanted ? sideWanted : 'WAIT';
-  const actionable = signal === 'BUY' || signal === 'SELL';
+  if (composite.dataStatus === 'UNAVAILABLE') {
+    gateFailed = true;
+    gates.push(
+      `Required timeframe data is unavailable or unverified${composite.missingTimeframes.length ? ` (${composite.missingTimeframes.join(', ')})` : ''} — BUY/SELL is withheld until all required series are valid.`
+    );
+  }
+  let signal: OverallSignalAction = !gateFailed && sideWanted ? sideWanted : 'WAIT';
+  let actionable = signal === 'BUY' || signal === 'SELL';
 
   // --- 5. Support / conflict / neutral lists -----------------------------
   let supporting: OverallStrategyResult[];
@@ -763,7 +857,13 @@ export function analyzeOverallPairSignal(options: OverallSignalOptions): Overall
     .join(' ')} (clamped 0–95, WAIT capped at 75).`;
 
   // --- 7. Timeframe rows and agreement ----------------------------------
-  const timeframeRows: OverallTimeframeRow[] = tfAnalyses.map((a) => toTimeframeRow(a, signal));
+  const timeframeRows: OverallTimeframeRow[] = tfAnalyses.map((a) => ({
+    ...toTimeframeRow(a, signal),
+    source: tfProvenance[a.timeframe]?.valid ? tfProvenance[a.timeframe]?.source : 'UNAVAILABLE',
+    isLive: tfProvenance[a.timeframe]?.isLive === true,
+    latestCandleAt: tfProvenance[a.timeframe]?.latestCandleAt ?? null,
+    provider: tfProvenance[a.timeframe]?.provider ?? null,
+  }));
   const agrees = timeframeRows.filter((r) => r.stance === 'agrees');
   const conflicts = timeframeRows.filter((r) => r.stance === 'conflicts');
   const neutralTf = timeframeRows.filter((r) => r.stance === 'neutral');
@@ -786,7 +886,19 @@ export function analyzeOverallPairSignal(options: OverallSignalOptions): Overall
   }
 
   // --- 8. Consensus trade levels only when actionable --------------------
-  const levels = actionable ? consensusLevels(signal, supporting) : null;
+  let levels = actionable ? consensusLevels(signal, supporting) : null;
+  if (actionable) {
+    const validation = validateTradeLevels(signal as 'BUY' | 'SELL', levels
+      ? { entry: levels.entry, stopLoss: levels.stopLoss, tp1: levels.tp1, tp2: levels.tp2, tp3: levels.tp3, riskReward: levels.riskReward }
+      : null);
+    if (!validation.valid) {
+      gateFailed = true;
+      gates.push(`Directional levels failed validation: ${validation.errors.join('; ')}.`);
+      signal = 'WAIT';
+      actionable = false;
+      levels = null;
+    }
+  }
   const levelSources = levels ? [...levels.sourceStrategies] : [];
 
   // --- 9. Reasons for the final decision --------------------------------
@@ -863,5 +975,7 @@ export function analyzeOverallPairSignal(options: OverallSignalOptions): Overall
     reasons: reasonLines,
     levels,
     levelSources,
+    provenance: composite,
+    strategyProvenance: base.strategyProvenance,
   };
 }
