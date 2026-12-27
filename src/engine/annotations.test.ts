@@ -126,7 +126,7 @@ describe('chart drawing visibility and provenance', () => {
     for (const s of ann.structures) {
       expect(s.timeframe).toBe('H1');
       expect(s.strategyId).toBe(strategy.id);
-      expect(s.label ?? '').toContain(strategy.name.slice(0, 2));
+      expect(s.strategy).toBe(strategy.name);
     }
     // Current analysis levels are never hidden by the recency window.
     if (ann.levels) {

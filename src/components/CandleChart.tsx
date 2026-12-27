@@ -483,7 +483,8 @@ export default function CandleChart({
         const tf = s.timeframe ? ` ${s.timeframe}` : '';
         const midPrice = ((s.high + s.low) / 2).toFixed(Math.max(2, Math.min(digits, 5)));
         const isZone = s.kind === 'fvg' || s.kind === 'supply' || s.kind === 'demand' || s.kind === 'order_block';
-        const label = isZone ? `${s.label}${tf} ${midPrice}` : `${s.label}${tf}`;
+        const origin = s.tag ? '' : s.strategy ? `${s.strategy}: ` : '';
+        const label = isZone ? `${origin}${s.label}${tf} ${midPrice}` : `${origin}${s.label}${tf}`;
         const tw = ctx.measureText(label).width;
         const ly = placeLabel(x1 + 4, yTop + 8, tw + 6, 13);
         ctx.fillStyle = 'rgba(6, 14, 27, 0.78)';
