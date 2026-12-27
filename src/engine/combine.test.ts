@@ -187,12 +187,6 @@ describe('Combine 5 Strategies', () => {
         expect(set?.levels.entry).not.toBe(oldEntry);
       }
       // Old structure drawings must not remain labelled with this slot's tag.
-      const oldStructureLabels = new Set(
-        (prevSlot.annotations?.structures ?? []).map(
-          (a) => `${STRATEGY_TAGS[slot]} ${STRATEGY_TAGS[slot]}?`
-        )
-      );
-      expect(oldStructureLabels.size).toBeGreaterThanOrEqual(0);
       for (const drawn of next.chart.structures.filter((s) =>
         s.label.startsWith(`${STRATEGY_TAGS[slot]} `)
       )) {
