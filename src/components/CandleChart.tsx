@@ -206,20 +206,6 @@ export default function CandleChart({
     [candles.length]
   );
 
-  const panBy = useCallback(
-    (dxPixels: number) => {
-      setView((v) => {
-        const n = candles.length;
-        if (n <= v.count) return v;
-        const barW = layout.plotW / v.count;
-        const bars = Math.round(dxPixels / Math.max(1, barW));
-        const offset = Math.min(Math.max(0, v.offset + bars), Math.max(0, n - v.count));
-        return { ...v, offset };
-      });
-    },
-    [candles.length, layout.plotW]
-  );
-
   // ----------------------------- drawing ---------------------------------
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -232,7 +218,7 @@ export default function CandleChart({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
 
-    const { axisW, axisH, padL, padT, plotW, plotH, volH, priceH } = layout;
+    const { axisW, padL, padT, plotW, plotH, volH, priceH } = layout;
     const priceTop = padT;
     const priceBottom = padT + priceH;
     const volTop = priceBottom;

@@ -4,7 +4,7 @@
 
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ActionBadge, Card, DemoFlag, Empty, Spinner, Stat, fmt } from '../components/ui';
+import { Card, DemoFlag, Empty, Spinner, Stat, fmt } from '../components/ui';
 import { SymbolSelect, TimeframeSelector } from '../components/controls';
 import { useApp } from '../state/AppContext';
 import { STRATEGIES } from '../engine/strategies/registry';

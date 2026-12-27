@@ -217,7 +217,7 @@ export default function Settings() {
           <div className="form-grid">
             <Stat label="Data mode" value={status.mode === 'live' ? 'Live provider' : 'Demo (deterministic)'} tone={status.mode === 'live' ? 'good' : 'gold'} />
             <Stat label="Live integration" value={status.liveConnected ? 'Connected' : 'Not connected'} tone={status.liveConnected ? 'good' : 'neutral'} />
-            <Stat label="Provider" value={status.provider || 'Built-in demo generator'} />
+            <Stat label="Provider" value={status.providers.map((p) => p.name).join(', ') || 'Built-in demo generator'} />
           </div>
         ) : (
           <p className="mute">{statusError ? `Unable to reach the market API: ${statusError}` : 'Checking market data status…'}</p>

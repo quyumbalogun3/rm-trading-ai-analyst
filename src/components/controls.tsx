@@ -7,7 +7,7 @@ import type { TimeframeId } from '../engine/types';
 export function TimeframeSelector({ value, onChange, allowAll = false }: { value: TimeframeId; onChange: (tf: TimeframeId) => void; allowAll?: boolean }) {
   return (
     <div className="tf-selector" role="tablist" aria-label="Timeframe">
-      {TIMEFRAMES.map((tf: { id: TimeframeId; name: string }) => (
+      {(TIMEFRAMES as { id: TimeframeId; name: string }[]).map((tf) => (
         <button
           key={tf.id}
           type="button"
