@@ -4,6 +4,8 @@
 import { fetchCandles, type CandlePayload } from './client';
 import type { TimeframeId } from '../engine/types';
 
+export type { CandlePayload };
+
 const cache = new Map<string, CandlePayload>();
 const inflight = new Map<string, Promise<CandlePayload>>();
 

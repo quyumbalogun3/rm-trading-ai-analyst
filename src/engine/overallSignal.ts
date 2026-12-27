@@ -886,9 +886,9 @@ export function analyzeOverallPairSignal(options: OverallSignalOptions): Overall
   }
 
   // --- 8. Consensus trade levels only when actionable --------------------
-  let levels = actionable ? consensusLevels(signal, supporting) : null;
-  if (actionable) {
-    const validation = validateTradeLevels(signal as 'BUY' | 'SELL', levels
+  let levels = actionable && (signal === 'BUY' || signal === 'SELL') ? consensusLevels(signal, supporting) : null;
+  if (actionable && (signal === 'BUY' || signal === 'SELL')) {
+    const validation = validateTradeLevels(signal, levels
       ? { entry: levels.entry, stopLoss: levels.stopLoss, tp1: levels.tp1, tp2: levels.tp2, tp3: levels.tp3, riskReward: levels.riskReward }
       : null);
     if (!validation.valid) {

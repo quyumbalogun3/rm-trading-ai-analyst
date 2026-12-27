@@ -8,7 +8,7 @@
 // WAIT is the safe default and never invents entry/SL/TP levels.
 
 import type { OverallPairSignal } from './overallSignal';
-import type { CandleProvenance, DataSource } from './provenance';
+import type { CandleProvenance, DataSource, StrategyProvenance } from './provenance';
 
 export type TradeDecisionAction = 'BUY' | 'SELL' | 'WAIT';
 
@@ -47,7 +47,7 @@ export interface TradeDecision {
   missingConfirmations: string[];
   whatChangesDecision: string[];
   blockReason: string | null;
-  strategyProvenance: OverallPairSignal['provenance'];
+  strategyProvenance: StrategyProvenance[];
 }
 
 function levelNumbers(signal: OverallPairSignal): ValidatedTradeLevels | null {
@@ -111,9 +111,8 @@ export function validateTradeLevels(action: 'BUY' | 'SELL' | 'WAIT', levels: Val
 export function buildTradeDecision(signal: OverallPairSignal): TradeDecision {
   const signalAction: TradeDecisionAction = signal.signal;
   const strategyProvenance = signal.strategyProvenance ?? [];
-  const timeframes = signal.provenance?.timeframes ?? {};
-  const supporting = signal.supportingStrategies?.map((s) => s.name) ?? signal.supportingStrategyNames ?? [];
-  const conflicting = signal.conflictingStrategies?.map((s) => s.name) ?? signal.conflictingStrategyNames ?? [];
+  const supporting = signal.supporting.map((s) => s.name);
+  const conflicting = signal.conflicting.map((s) => s.name);
   const missingConfirmations: string[] = [];
   const whatChangesDecision: string[] = [];
   const levelErrors: string[] = [];
@@ -143,18 +142,19 @@ export function buildTradeDecision(signal: OverallPairSignal): TradeDecision {
       );
     }
   }
-  const conflictingTimeframes = (signal.topDown ?? []).filter((row) => row.stance === 'conflicts').map((row) => row.timeframe);
+  const topDown = signal.timeframeRows ?? [];
+  const conflictingTimeframes = topDown.filter((row) => row.stance === 'conflicts').map((row) => row.timeframe);
   if (conflictingTimeframes.length) {
     missingConfirmations.push(`Top-down agreement is missing on ${conflictingTimeframes.join(', ')}.`);
   }
-  const neutralTimeframes = (signal.topDown ?? []).filter((row) => row.stance === 'neutral').map((row) => row.timeframe);
+  const neutralTimeframes = topDown.filter((row) => row.stance === 'neutral').map((row) => row.timeframe);
   if (neutralTimeframes.length && signal.signal === 'WAIT') {
     missingConfirmations.push(`Neutral timeframe confirmation on ${neutralTimeframes.join(', ')}.`);
   }
-  const liveCount = (signal.topDown ?? []).filter((row) => row.isLive === true).length;
-  if (signal.topDown && signal.topDown.length > 0 && liveCount < signal.topDown.length) {
+  const liveCount = topDown.filter((row) => row.isLive === true).length;
+  if (topDown.length > 0 && liveCount < topDown.length) {
     missingConfirmations.push(
-      `LIVE provenance on all top-down rows (${liveCount}/${signal.topDown.length} currently LIVE).`,
+      `LIVE provenance on all top-down rows (${liveCount}/${topDown.length} currently LIVE).`,
     );
   }
 
