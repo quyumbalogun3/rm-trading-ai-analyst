@@ -100,6 +100,17 @@ function fmtTickTime(ms: number, timeframe?: string): string {
   return `${d.toLocaleDateString(undefined, { month: 'short', day: '2-digit' })} ${d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false })}`;
 }
 
+function withAlpha(hex: string, alpha: number): string {
+  const raw = (hex ?? '').replace('#', '');
+  const n = raw.length === 3 ? raw.split('').map((c) => c + c).join('') : raw;
+  if (n.length !== 6) return hex;
+  const r = parseInt(n.slice(0, 2), 16);
+  const g = parseInt(n.slice(2, 4), 16);
+  const b = parseInt(n.slice(4, 6), 16);
+  if (![r, g, b].every(Number.isFinite)) return hex;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
 export default function CandleChart({
   candles,
   digits = 5,
