@@ -17,7 +17,7 @@ import { TIMEFRAME_IDS } from '../shared/timeframes.js';
 import { providerStatus, liveDataNotice } from './providers.js';
 import { twelveDataClient } from './twelveData.js';
 import LearningStore from './learningStore.js';
-import { registerLearningRoutes } from './learningRoutes.js';
+import { registerLearningRoutes, runMonitoringPass } from './learningRoutes.js';
 import {
   ACTIVE_MARKETS,
   ACTIVE_SYMBOLS,
@@ -40,8 +40,9 @@ app.disable('x-powered-by');
 app.use(express.json({ limit: '2mb' }));
 
 // RM AI LEARNING SYSTEM — immutable snapshots under the persistent data disk.
-const learningStore = new LearningStore({ dir: process.env.LEARNING_DATA_DIR || '/data/rm-learning' });
-registerLearningRoutes(app, { store: learningStore, twelveDataClient, generateDemoCandles });
+const learningStore = new LearningStore({ dataDir: process.env.LEARNING_DATA_DIR || '/data/rm-learning' });
+const learningDeps = { store: learningStore, twelveDataClient, generateDemoCandles };
+registerLearningRoutes(app, learningDeps);
 
 // ------------------------------- Active catalogue ---------------------------
 
@@ -333,30 +334,24 @@ app.get('/api/live/candles', async (req, res, next) => {
   }
 });
 
-// Background outcome monitoring: only when running as a long-lived server.
-// The pass is bounded and uses server-side provider cache; unavailable LIVE
-// data is reported, never replaced with DEMO candles. Disable with
-// LEARN_DISABLE_MONITOR=1 in tests.
+// Background outcome monitoring: bounded to 3 unresolved signals every 15
+// minutes so provider credits are respected. LIVE failures stay LIVE and are
+// never replaced by DEMO candles. Disable with LEARN_DISABLE_MONITOR=1.
 if (process.env.NODE_ENV !== 'test' && process.env.LEARN_DISABLE_MONITOR !== '1') {
-  const run = async () => {
+  const intervalMs = 15 * 60 * 1000;
+  let running = false;
+  const timer = setInterval(async () => {
+    if (running) return;
+    running = true;
     try {
-      const list = await learningStore.listSignals({ limit: 1000 });
-      const overview = await learningStore.overview({ now: Date.now(), limit: 1 });
-      const pending = list.signals
-        .filter((s) => (s.action === 'BUY' || s.action === 'SELL') && !overview.summary.stats[s.source]?.waitingOrOpen === false)
-        .slice(0, 0);
-      // Router-based monitoring pass is intentionally triggered by POST
-      // /api/learning/monitor or the Learning Center refresh button to avoid
-      // consuming provider credits in an unbounded loop. Keep periodic pass
-      // bounded to at most 3 unresolved signals with a 10-minute cadence.
-      if (pending.length > 0) {
-        /* intentionally handled by the bounded endpoint */
-      }
+      await runMonitoringPass(learningDeps, { limit: 3, now: Date.now() });
     } catch {
-      /* never crash the server for a monitoring pass */
+      /* a monitoring pass must never crash the server */
+    } finally {
+      running = false;
     }
-  };
-  void run;
+  }, intervalMs);
+  timer.unref?.();
 }
 
 app.use('/api', (_req, res) => {

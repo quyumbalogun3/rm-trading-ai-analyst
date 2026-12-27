@@ -47,8 +47,35 @@ function providerForSignal(signal, { twelveDataClient, generateDemoCandles }) {
   };
 }
 
-export function registerLearningRoutes(app, deps) {
+export async function runMonitoringPass(deps, options = {}) {
   const { store, twelveDataClient, generateDemoCandles } = deps;
+  const now = Number.isFinite(options.now) ? options.now : Date.now();
+  const requestedSource = typeof options.source === 'string' ? options.source.toUpperCase() : null;
+  const limit = Math.max(1, Math.min(20, Number(options.limit) || 10));
+  const list = await store.listSignals({ source: requestedSource || undefined, limit: 1000 });
+  const candidates = list.signals
+    .filter((s) => s.action === 'BUY' || s.action === 'SELL')
+    .filter((s) => !s.outcome || !s.outcome.terminal)
+    .slice(0, limit);
+  let processed = 0;
+  const errors = [];
+  for (const signal of candidates) {
+    try {
+      await store.monitorSignal(
+        signal.id,
+        providerForSignal(signal, { twelveDataClient, generateDemoCandles }),
+        { now, allowLiveFetch: true }
+      );
+      processed += 1;
+    } catch (err) {
+      errors.push({ id: signal.id, error: err?.code || 'monitor_error', message: err?.message || 'Could not monitor signal.' });
+    }
+  }
+  return { ok: true, attempted: candidates.length, processed, errors, overview: await store.overview({ now: Date.now() }) };
+}
+
+export function registerLearningRoutes(app, deps) {
+  const { store } = deps;
   const router = express.Router();
 
   router.get('/health', async (_req, res, next) => {
@@ -146,35 +173,12 @@ export function registerLearningRoutes(app, deps) {
   router.post('/monitor', async (req, res, next) => {
     try {
       res.set('Cache-Control', 'no-store');
-      const now = Date.now();
-      const requestedSource = typeof req.body?.source === 'string' ? req.body.source.toUpperCase() : null;
-      const limit = Math.max(1, Math.min(20, Number(req.body?.limit) || 10));
-      const result = await store.overview({ now });
-      // Pull the full signal list to select unresolved directional signals.
-      const list = await store.listSignals({ source: requestedSource || undefined, limit: 1000 });
-      const candidates = list.signals
-        .filter((s) => s.action === 'BUY' || s.action === 'SELL')
-        .filter((s) => {
-          const o = result.outcomesById?.[s.id];
-          return !o || !o.terminal;
-        })
-        .slice(0, limit);
-
-      let processed = 0;
-      const errors = [];
-      for (const signal of candidates) {
-        try {
-          await store.monitorSignal(
-            signal.id,
-            providerForSignal(signal, { twelveDataClient, generateDemoCandles }),
-            { now, allowLiveFetch: true }
-          );
-          processed += 1;
-        } catch (err) {
-          errors.push({ id: signal.id, error: err?.code || 'monitor_error', message: err?.message || 'Could not monitor signal.' });
-        }
-      }
-      return res.json({ ok: true, attempted: candidates.length, processed, errors, overview: await store.overview({ now: Date.now() }) });
+      const result = await runMonitoringPass(deps, {
+        source: typeof req.body?.source === 'string' ? req.body.source.toUpperCase() : null,
+        limit: Number(req.body?.limit) || 10,
+        now: Date.now(),
+      });
+      return res.json(result);
     } catch (err) {
       return next(err);
     }
