@@ -14,7 +14,8 @@ import {
 } from '../api/client';
 import { loadCandles } from '../api/marketCache';
 import type { Candle, TimeframeId } from '../engine/types';
-import { CATALOG_CATEGORIES, EXCHANGES, getPair, staticInstruments } from '../../shared/pairs.js';
+import { staticInstruments } from '../../shared/pairs.js';
+import { activeCategoriesFrom, isActiveSymbol, normalizeSymbol, restrictToActiveMarkets } from '../../shared/activeMarkets.js';
 
 // PairInfo is the legacy chart/engine view of the selected instrument. Dynamic
 // discoveries carry extra metadata (sources, liquidity, warnings, listings)
@@ -46,27 +47,17 @@ export type PairInfo = {
   rank: number | null;
 };
 
-const FALLBACK_INSTRUMENTS = staticInstruments() as unknown as InstrumentRecord[];
+const FALLBACK_INSTRUMENTS = restrictToActiveMarkets(staticInstruments() as unknown as InstrumentRecord[]);
 
 const FALLBACK_CATALOG: InstrumentCatalog = {
-  source: 'built-in-fallback',
+  source: 'active-markets-fallback',
   generatedAt: '',
   liveDataConnected: false,
   staticCount: FALLBACK_INSTRUMENTS.length,
   dynamicCount: 0,
   total: FALLBACK_INSTRUMENTS.length,
-  categories: (CATALOG_CATEGORIES as { id: string; label: string }[]).map((c) => ({
-    ...c,
-    count: FALLBACK_INSTRUMENTS.filter((i) => i.category === c.id).length,
-  })),
-  exchanges: (EXCHANGES as { id: string; name: string }[]).map((e) => ({
-    id: e.id,
-    name: e.name,
-    connected: false,
-    listings: 0,
-    instruments: 0,
-    error: 'Catalogue still loading',
-  })),
+  categories: activeCategoriesFrom(FALLBACK_INSTRUMENTS),
+  exchanges: [],
   providers: [],
   instruments: FALLBACK_INSTRUMENTS,
 };
@@ -75,18 +66,16 @@ function placeholderInstrument(symbol: string, exchange: string | null): Instrum
   const [baseRaw, quoteRaw] = String(symbol || 'EUR/USD').split('/');
   const base = baseRaw || symbol;
   const quote = quoteRaw || 'USD';
-  const fiat = ['USD', 'EUR', 'GBP', 'JPY', 'AUD', 'NZD', 'CAD', 'CHF'];
-  const isForex = fiat.includes(quote) && fiat.includes(base);
   return {
     symbol,
     base,
     quote,
     name: symbol,
-    market: isForex ? 'forex' : 'crypto',
-    group: isForex ? 'major' : 'crypto',
+    market: 'forex',
+    group: 'major',
     category: 'loading',
-    digits: isForex ? (quote === 'JPY' ? 3 : 5) : 4,
-    pipSize: isForex ? (quote === 'JPY' ? 0.01 : 0.0001) : 0.01,
+    digits: quote === 'JPY' ? 3 : 5,
+    pipSize: quote === 'JPY' ? 0.01 : 0.0001,
     demoBase: null,
     referencePrice: null,
     referenceSource: 'pending',
@@ -205,6 +194,8 @@ interface AppState {
   status: MarketStatus | null;
   statusError: string | null;
   candles: Candle[];
+  candleSource: 'DEMO' | 'LIVE';
+  candleNote: string | null;
   candlesLoading: boolean;
   candlesError: string | null;
   reloadCandles: () => void;
@@ -269,7 +260,11 @@ function normalizeExchangeId(ex: string | null | undefined): string | null {
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [settings, setSettings] = useState<Settings>(() => readLS<Settings>(LS_SETTINGS, DEFAULT_SETTINGS));
+  const [settings, setSettings] = useState<Settings>(() => {
+    const loaded = readLS<Settings>(LS_SETTINGS, DEFAULT_SETTINGS);
+    const defaultSymbol = normalizeSymbol(loaded.defaultSymbol);
+    return isActiveSymbol(defaultSymbol) ? { ...loaded, defaultSymbol } : { ...loaded, defaultSymbol: 'EUR/USD' };
+  });
   const [journal, setJournal] = useState<JournalEntry[]>(() => readLSArray<JournalEntry>(LS_JOURNAL));
   const [alerts, setAlerts] = useState<AlertRule[]>(() => readLSArray<AlertRule>(LS_ALERTS));
 
@@ -280,10 +275,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [selection, setSelection] = useState<{ symbol: string; exchange: string | null }>(() => {
     const settings0 = readLS<Settings>(LS_SETTINGS, DEFAULT_SETTINGS);
     const saved = readLS<{ symbol?: string; exchange?: string | null }>(LS_SELECTION, {});
-    const fallbackSymbol = getPair(settings0.defaultSymbol) ? settings0.defaultSymbol : 'EUR/USD';
-    const sym = typeof saved.symbol === 'string' && saved.symbol ? saved.symbol : fallbackSymbol;
-    const ex = typeof saved.exchange === 'string' && saved.exchange ? normalizeExchangeId(saved.exchange) : null;
-    return { symbol: sym, exchange: ex };
+    const fallbackSymbol = isActiveSymbol(settings0.defaultSymbol) ? normalizeSymbol(settings0.defaultSymbol) : 'EUR/USD';
+    const savedSymbol = typeof saved.symbol === 'string' ? normalizeSymbol(saved.symbol) : '';
+    const sym = isActiveSymbol(savedSymbol) ? savedSymbol : fallbackSymbol;
+    return { symbol: sym, exchange: null };
   });
   const { symbol, exchange } = selection;
 
@@ -295,10 +290,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<MarketStatus | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [candles, setCandles] = useState<Candle[]>([]);
+  const [candleSource, setCandleSource] = useState<'DEMO' | 'LIVE'>('DEMO');
+  const [candleNote, setCandleNote] = useState<string | null>(null);
   const [candlesLoading, setCandlesLoading] = useState<boolean>(true);
   const [candlesError, setCandlesError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
   const [quotes, setQuotes] = useState<Record<string, QuoteState>>({});
+  const candleLiveRef = useRef(false);
+  const candleNoteRef = useRef<string | null>(null);
 
   const instrument = useMemo<InstrumentRecord>(() => {
     const found = catalog.instruments.find((i) => i.symbol === symbol);
@@ -315,7 +314,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setCatalogError(null);
     fetchInstruments(force)
       .then((cat) => {
-        setCatalog(cat);
+        const scoped = restrictToActiveMarkets(cat.instruments);
+        const instruments = scoped.length > 0 ? scoped : FALLBACK_INSTRUMENTS;
+        setCatalog({
+          ...cat,
+          source: instruments === FALLBACK_INSTRUMENTS ? FALLBACK_CATALOG.source : cat.source,
+          exchanges: [],
+          instruments,
+          total: instruments.length,
+          staticCount: instruments.length,
+          dynamicCount: 0,
+          categories: activeCategoriesFrom(instruments),
+        });
         setCatalogLoading(false);
       })
       .catch((e: Error) => {
