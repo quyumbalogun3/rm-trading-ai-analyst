@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { STRATEGIES } from './strategies/registry';
 import { runStrategy } from './analysis';
 import {
+  DRAWING_CONTROLS,
   allDrawingsVisible,
   buildStrategyAnnotations,
   drawingPlanFor,
@@ -118,6 +119,22 @@ describe('strategy chart annotations', () => {
 });
 
 describe('chart drawing visibility and provenance', () => {
+  it('exposes the ten independent chart drawing controls with the exact requested labels and order', () => {
+    expect(DRAWING_CONTROLS.map((c) => c.label)).toEqual([
+      'Bullish FVG',
+      'Bearish FVG',
+      'BOS',
+      'CHOCH',
+      'Supply Zone',
+      'Demand Zone',
+      'Order Blocks',
+      'Liquidity Sweeps',
+      'Support & Resistance',
+      'Entry / Stop Loss / Take Profit',
+    ]);
+    expect(DRAWING_CONTROLS).toHaveLength(10);
+  });
+
   it('labels every drawing with its originating strategy and timeframe, and keeps newest drawings', () => {
     const candles = demo('EUR/USD', 'H1', 420);
     const strategy = STRATEGIES.find((s) => drawingPlanFor(s).fvg)!;
