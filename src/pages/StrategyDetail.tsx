@@ -276,11 +276,11 @@ export default function StrategyDetail() {
             {strategy.name}
           </h1>
           <p className="page-sub">
-            {pair.symbol} · {timeframe} · {strategy.category} · {strategy.riskProfile} risk
+            {pair.symbol} · {timeframe} · {strategy.category} · {strategy.riskProfile} risk · {live ? 'LIVE' : 'DEMO'} candles
           </p>
         </div>
         <div className="page-actions">
-          <DemoFlag isLive={status?.liveConnected} source={status?.mode} />
+          <DemoFlag isLive={live} source={live ? 'live' : 'demo'} />
         </div>
       </div>
 
@@ -357,7 +357,7 @@ export default function StrategyDetail() {
                 <span>
                   {pair.symbol} · {timeframe}
                 </span>
-                <DemoFlag isLive={false} />
+                <DemoFlag isLive={live} source={live ? 'live' : 'demo'} />
               </span>
             }
             subtitle={`${strategy.shortName} drawings on the chart`}
@@ -365,7 +365,7 @@ export default function StrategyDetail() {
             <CandleChart
               candles={candles}
               digits={digits}
-              levels={levels}
+              levels={chartLevels}
               levelSets={overallLevelSets}
               markers={markers}
               zones={zones}
@@ -393,23 +393,32 @@ export default function StrategyDetail() {
 
           <Card
             title="Strategy Analysis"
-            subtitle={`${strategy.name} · ${pair.symbol} · ${timeframe}`}
-            right={setup ? <ActionBadge action={setup.action} size="lg" /> : undefined}
+            subtitle={`${strategy.name} · ${pair.symbol} · ${timeframe} · ${live ? 'LIVE' : 'DEMO'} candles`}
+            right={setup ? <span data-testid="single-strategy-decision"><ActionBadge action={decisionView.decision} size="lg" /></span> : undefined}
           >
             {!setup ? (
               <Spinner label="Evaluating strategy…" />
             ) : (
               <div className="stack" style={{ gap: 12 }}>
+                <div className="source-strip" data-testid="single-strategy-source">
+                  <DemoFlag isLive={live} source={live ? 'live' : 'demo'} />
+                  <span>
+                    {pair.symbol} · {timeframe} · {live ? 'Validated LIVE candles' : 'DEMO candles'} · Latest candle {latest}
+                  </span>
+                </div>
                 <div className="row" style={{ flexWrap: 'wrap' }}>
                   <span className="pill">{setup.condition}</span>
                   <span className="pill pill-gold">{setup.confidence}% confidence</span>
                   <span className="pill pill-mute">{setup.direction}</span>
+                  {setup.action !== decisionView.decision && (
+                    <span className="pill pill-mute">Engine state: {setup.action}</span>
+                  )}
                 </div>
-                <AnalysisLevels setup={setup} levels={levels} digits={digits} />
+                <AnalysisLevels decision={decisionView} digits={digits} />
                 {setup.reasons.length > 0 && (
                   <div>
                     <div className="strong small" style={{ marginBottom: 6 }}>
-                      Why this result
+                      Supporting evidence and why this result
                     </div>
                     <ul className="reason-list">
                       {setup.reasons.map((r, i) => (
@@ -444,7 +453,7 @@ export default function StrategyDetail() {
                     <thead>
                       <tr>
                         <th>TF</th>
-                        <th>Strategy action</th>
+                        <th>Final decision</th>
                         <th>Entry</th>
                         <th>Stop Loss</th>
                         <th>TP</th>
@@ -454,33 +463,43 @@ export default function StrategyDetail() {
                       </tr>
                     </thead>
                     <tbody>
-                      {topDownRows.map((r) => (
-                        <tr key={r.timeframe}>
-                          <td className="mono">
-                            <button
-                              type="button"
-                              className={`chip ${r.timeframe === timeframe ? 'active' : ''}`}
-                              onClick={() => {
-                                setTimeframe(r.timeframe);
-                                setMode('single');
-                              }}
-                            >
-                              {r.timeframe}
-                            </button>
-                          </td>
-                          <td>
-                            <ActionBadge action={r.action} size="sm" />
-                          </td>
-                          <td className="mono">{fmt(r.entry, digits)}</td>
-                          <td className="mono">{fmt(r.stopLoss, digits)}</td>
-                          <td className="mono">{fmt(r.takeProfit, digits)}</td>
-                          <td className="mono">{r.riskReward !== null ? `${r.riskReward.toFixed(2)} R` : '—'}</td>
-                          <td>{r.condition}</td>
-                          <td>
-                            <span className={`pill ${r.bias === 'BUY' ? 'pill-buy' : r.bias === 'SELL' ? 'pill-sell' : 'pill-mute'}`}>{r.bias}</span>
-                          </td>
-                        </tr>
-                      ))}
+                      {topDownRows.map((r) => {
+                        const finalAction = normalizeFinalDecision(r.action);
+                        const tdLevels = r.actionable && isValidDecisionLevels(
+                          finalAction,
+                          { entry: r.entry, stopLoss: r.stopLoss, tp1: r.takeProfit, tp2: r.takeProfit, tp3: r.takeProfit },
+                          r.riskReward
+                        )
+                          ? { entry: r.entry as number, stopLoss: r.stopLoss as number, takeProfit: r.takeProfit as number, riskReward: r.riskReward as number }
+                          : null;
+                        return (
+                          <tr key={r.timeframe}>
+                            <td className="mono">
+                              <button
+                                type="button"
+                                className={`chip ${r.timeframe === timeframe ? 'active' : ''}`}
+                                onClick={() => {
+                                  setTimeframe(r.timeframe);
+                                  setMode('single');
+                                }}
+                              >
+                                {r.timeframe}
+                              </button>
+                            </td>
+                            <td>
+                              <ActionBadge action={finalAction} size="sm" />
+                            </td>
+                            <td className="mono">{tdLevels ? fmt(tdLevels.entry, digits) : '—'}</td>
+                            <td className="mono">{tdLevels ? fmt(tdLevels.stopLoss, digits) : '—'}</td>
+                            <td className="mono">{tdLevels ? fmt(tdLevels.takeProfit, digits) : '—'}</td>
+                            <td className="mono">{tdLevels ? `${tdLevels.riskReward.toFixed(2)} R` : '—'}</td>
+                            <td>{r.condition}</td>
+                            <td>
+                              <span className={`pill ${r.bias === 'BUY' ? 'pill-buy' : r.bias === 'SELL' ? 'pill-sell' : 'pill-mute'}`}>{r.bias}</span>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
