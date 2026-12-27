@@ -6,6 +6,7 @@ import { useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ExchangeSelect, PairCard, SymbolSelect } from '../components/controls';
 import StrategyPicker from '../components/StrategyPicker';
+import OverallPairSignal from '../components/OverallPairSignal';
 import { Card, DemoFlag } from '../components/ui';
 import { useApp } from '../state/AppContext';
 
@@ -84,6 +85,8 @@ export default function Dashboard({ marketProp }: { marketProp?: MarketGroup }) 
         </div>
         <DemoFlag isLive={status?.liveConnected} source={status?.mode} />
       </section>
+
+      <OverallPairSignal />
 
       <Card className="home-step" title={<><span className="step-num">1</span> Choose market</>} subtitle="Forex or Crypto — both use clearly labelled DEMO candles for now.">
         <div className="market-toggle" role="group" aria-label="Choose market">

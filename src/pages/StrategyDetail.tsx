@@ -7,7 +7,9 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import CandleChart, { type IndicatorKey } from '../components/CandleChart';
+import CandleChart, { type ChartLevelSet, type IndicatorKey } from '../components/CandleChart';
+import OverallPairSignal from '../components/OverallPairSignal';
+import { useOverallPairSignal } from '../hooks/useOverallPairSignal';
 import { ExchangeSelect, SymbolSelect, TimeframeSelector } from '../components/controls';
 import { ActionBadge, Card, DemoFlag, Empty, ErrorBox, Spinner, Stat, fmt } from '../components/ui';
 import { useApp } from '../state/AppContext';
@@ -94,6 +96,7 @@ export default function StrategyDetail() {
   const [tdLoading, setTdLoading] = useState(false);
   const [tdError, setTdError] = useState<string | null>(null);
   const [tdTick, setTdTick] = useState(0);
+  const { signal: overallSignal } = useOverallPairSignal();
 
   const strategy = useMemo(() => {
     if (!id) return undefined;
@@ -199,6 +202,27 @@ export default function StrategyDetail() {
   const markers = drawingsOn ? annotations?.markers ?? [] : [];
   const structures = drawingsOn ? annotations?.structures ?? [] : [];
   const legend = drawingsOn ? annotations?.legend ?? [] : [];
+
+  const overallLevelSets = useMemo<ChartLevelSet[]>(() => {
+    if (!drawingsOn || !overallSignal?.actionable || !overallSignal.levels) return [];
+    const lv = overallSignal.levels;
+    return [
+      {
+        tag: 'RM',
+        color: '#eaf6ff',
+        levels: {
+          entry: lv.entry,
+          stopLoss: lv.stopLoss,
+          takeProfit: lv.takeProfit,
+          tp1: lv.tp1,
+          tp2: lv.tp2,
+          tp3: lv.tp3,
+          direction: overallSignal.signal === 'BUY' ? 'long' : 'short',
+          tag: 'RM OVERALL',
+        },
+      },
+    ];
+  }, [drawingsOn, overallSignal]);
   const digits = pair.digits;
   const overlays = CATEGORY_OVERLAYS[strategy.category] ?? ['ema20', 'ema50', 'volume'];
   const loadingPair = candlesLoading && candles.length === 0;
@@ -314,6 +338,7 @@ export default function StrategyDetail() {
               candles={candles}
               digits={digits}
               levels={levels}
+              levelSets={overallLevelSets}
               markers={markers}
               zones={zones}
               structures={structures}
@@ -333,6 +358,8 @@ export default function StrategyDetail() {
               )}
             </div>
           </Card>
+
+          <OverallPairSignal compact />
 
           <Card
             title="Strategy Analysis"

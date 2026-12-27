@@ -6,7 +6,9 @@
 
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import CandleChart from '../components/CandleChart';
+import CandleChart, { type ChartLevelSet } from '../components/CandleChart';
+import OverallPairSignal from '../components/OverallPairSignal';
+import { useOverallPairSignal } from '../hooks/useOverallPairSignal';
 import { ExchangeSelect, TimeframeSelector, SymbolSelect } from '../components/controls';
 import { ActionBadge, Card, DemoFlag, ErrorBox, Spinner } from '../components/ui';
 import {
@@ -87,6 +89,7 @@ function IndividualCard({ item, digits }: { item: CombinedItem; digits: number }
 export default function Combine5() {
   const { symbol, setInstrument, exchange, pair, timeframe, setTimeframe, candles, candlesLoading, candlesError, reloadCandles, status } =
     useApp();
+  const { signal: overallSignal } = useOverallPairSignal();
   const [picked, setPicked] = useState<string[]>(FIRST_FIVE);
   const [analysed, setAnalysed] = useState(false);
 
@@ -119,6 +122,29 @@ export default function Combine5() {
 
   const chartData = result?.chart;
 
+  const chartLevelSets = useMemo<ChartLevelSet[]>(() => {
+    const base = chartData?.levelSets ?? [];
+    if (!overallSignal?.actionable || !overallSignal.levels) return base;
+    const lv = overallSignal.levels;
+    return [
+      ...base,
+      {
+        tag: 'RM',
+        color: '#eaf6ff',
+        levels: {
+          entry: lv.entry,
+          stopLoss: lv.stopLoss,
+          takeProfit: lv.takeProfit,
+          tp1: lv.tp1,
+          tp2: lv.tp2,
+          tp3: lv.tp3,
+          direction: overallSignal.signal === 'BUY' ? 'long' : 'short',
+          tag: 'RM OVERALL',
+        },
+      },
+    ];
+  }, [chartData, overallSignal]);
+
   return (
     <div className="page combine-page">
       <div className="page-head">
@@ -144,6 +170,8 @@ export default function Combine5() {
           </div>
         </div>
       </Card>
+
+      <OverallPairSignal compact />
 
       {candlesError && <ErrorBox message={candlesError} onRetry={reloadCandles} />}
       {candlesLoading && <Spinner label="Loading candles…" />}
@@ -204,7 +232,7 @@ export default function Combine5() {
             candles={candles}
             digits={digits}
             levels={null}
-            levelSets={chartData?.levelSets ?? []}
+            levelSets={chartLevelSets}
             markers={chartData?.markers ?? []}
             zones={chartData?.zones ?? []}
             structures={chartData?.structures ?? []}

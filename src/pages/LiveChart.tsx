@@ -4,7 +4,9 @@
 // read from the market status API and clearly flagged in the UI).
 
 import { useMemo, useState } from 'react';
-import CandleChart, { defaultOverlays, type ChartLevels, type IndicatorKey } from '../components/CandleChart';
+import CandleChart, { defaultOverlays, type ChartLevels, type ChartLevelSet, type IndicatorKey } from '../components/CandleChart';
+import OverallPairSignal from '../components/OverallPairSignal';
+import { useOverallPairSignal } from '../hooks/useOverallPairSignal';
 import { ExchangeSelect, SymbolSelect, TimeframeSelector } from '../components/controls';
 import { ActionBadge, Card, DemoFlag, ErrorBox, Spinner } from '../components/ui';
 import { useApp } from '../state/AppContext';
@@ -30,6 +32,7 @@ export default function LiveChart() {
   const [showMarkers, setShowMarkers] = useState(true);
   const [showZones, setShowZones] = useState(true);
   const [showLevels, setShowLevels] = useState(true);
+  const { signal: overallSignal } = useOverallPairSignal();
 
   const bias = useMemo(() => (candles.length ? analyzeTimeframe(timeframe, candles) : null), [candles, timeframe]);
 
@@ -50,6 +53,27 @@ export default function LiveChart() {
     if (bias) return { entry: bias.entry, stopLoss: bias.stopLoss, takeProfit: bias.takeProfit, direction: bias.direction };
     return null;
   }, [run, bias, showLevels]);
+
+  const overallLevelSets = useMemo<ChartLevelSet[]>(() => {
+    if (!showLevels || !overallSignal?.actionable || !overallSignal.levels) return [];
+    const lv = overallSignal.levels;
+    return [
+      {
+        tag: 'RM',
+        color: '#eaf6ff',
+        levels: {
+          entry: lv.entry,
+          stopLoss: lv.stopLoss,
+          takeProfit: lv.takeProfit,
+          tp1: lv.tp1,
+          tp2: lv.tp2,
+          tp3: lv.tp3,
+          direction: overallSignal.signal === 'BUY' ? 'long' : 'short',
+          tag: 'RM OVERALL',
+        },
+      },
+    ];
+  }, [showLevels, overallSignal]);
 
   const markers = useMemo(() => (showMarkers && run ? run.markers : []), [showMarkers, run]);
   const zones: Zone[] = useMemo(() => (showZones ? (run?.zones ?? []) : []), [showZones, run]);
@@ -145,6 +169,7 @@ export default function LiveChart() {
             candles={candles}
             digits={digits}
             levels={levels}
+            levelSets={overallLevelSets}
             markers={markers}
             zones={zones}
             overlays={overlays}
@@ -153,6 +178,8 @@ export default function LiveChart() {
           />
         )}
       </Card>
+
+      <OverallPairSignal compact />
 
       <div className="two-col-even">
         <Card
