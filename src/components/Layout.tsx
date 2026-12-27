@@ -21,35 +21,41 @@ const I = (d: string) => (
 
 const NAV: { section: string; items: NavItem[] }[] = [
   {
-    section: 'Terminal',
+    section: 'Trade',
     items: [
-      { to: '/', label: 'Dashboard', icon: I('M3 12l9-8 9 8M5 10v10h14V10'), end: true },
-      { to: '/chart', label: 'Live Chart', icon: I('M4 18l4-6 4 3 8-10M4 6v12h16') },
-      { to: '/strategies', label: 'Strategies (30)', icon: I('M4 5h16v4H4zM4 11h16v4H4zM4 17h16v2H4z') },
+      { to: '/', label: 'Home', icon: I('M3 12l9-8 9 8M5 10v10h14V10'), end: true },
+      { to: '/forex', label: 'Forex', icon: I('M4 7h16M4 12h10M4 17h16M17 10l3 2-3 2') },
+      { to: '/crypto', label: 'Crypto', icon: I('M12 3v18M8 7h6a3 3 0 010 6H8V7zM8 13h7a3 3 0 010 6H8v-6z') },
+      { to: '/strategies', label: 'Strategies', icon: I('M4 5h16v4H4zM4 11h16v4H4zM4 17h16v2H4z') },
+      { to: '/chart', label: 'Chart', icon: I('M4 18l4-6 4 3 8-10M4 6v12h16') },
+      { to: '/alerts', label: 'Alerts', icon: I('M18 16V11a6 6 0 10-12 0v5l-2 3h16zM10 22h4') },
     ],
   },
   {
-    section: 'Analysis',
+    section: 'More analysis',
     items: [
       { to: '/top-down', label: 'Top-Down Analysis', icon: I('M12 3v18M5 7l7-4 7 4M5 7l7 4 7-4M5 17l7 4 7-4') },
-      { to: '/analyse-all', label: 'Analyse All 30', icon: I('M4 19V5m0 14h16M8 15l3-4 3 2 4-6') },
-      { to: '/compare', label: 'Strategy Comparison', icon: I('M8 4v16M16 4v16M4 9h8M12 15h8') },
-    ],
-  },
-  {
-    section: 'Tools',
-    items: [
-      { to: '/calculator', label: 'Trading Calculator', icon: I('M6 3h12v18H6zM9 7h6M9 11h1M12 11h1M15 11h1M9 15h1M12 15h1M15 15h1') },
-      { to: '/calendar', label: 'Economic Calendar', icon: I('M4 6h16v14H4zM4 10h16M8 3v4M16 3v4') },
+      { to: '/analyse-all', label: 'Analyse All', icon: I('M4 19V5m0 14h16M8 15l3-4 3 2 4-6') },
+      { to: '/compare', label: 'Compare Strategies', icon: I('M8 4v16M16 4v16M4 9h8M12 15h8') },
+      { to: '/calculator', label: 'Calculator', icon: I('M6 3h12v18H6zM9 7h6M9 11h1M12 11h1M15 11h1M9 15h1M12 15h1M15 15h1') },
+      { to: '/calendar', label: 'Calendar', icon: I('M4 6h16v14H4zM4 10h16M8 3v4M16 3v4') },
       { to: '/backtest', label: 'Backtesting', icon: I('M4 20V8M10 20V4M16 20v-9M22 20H2') },
-      { to: '/journal', label: 'Trading Journal', icon: I('M5 4h11l3 3v13H5zM9 9h6M9 13h6M9 17h4') },
-      { to: '/alerts', label: 'Alerts', icon: I('M18 16V11a6 6 0 10-12 0v5l-2 3h16zM10 22h4') },
+      { to: '/journal', label: 'Journal', icon: I('M5 4h11l3 3v13H5zM9 9h6M9 13h6M9 17h4') },
     ],
   },
   {
     section: 'Account',
     items: [{ to: '/settings', label: 'Profile & Settings', icon: I('M12 12a4 4 0 100-8 4 4 0 000 8zM4 20c1.5-4 5-5 8-5s6.5 1 8 5') }],
   },
+];
+
+const BOTTOM_NAV = [
+  { to: '/', label: 'Home', icon: I('M3 12l9-8 9 8M5 10v10h14V10'), end: true },
+  { to: '/forex', label: 'Forex', icon: I('M4 7h16M4 12h10M4 17h16M17 10l3 2-3 2') },
+  { to: '/crypto', label: 'Crypto', icon: I('M12 3v18M8 7h6a3 3 0 010 6H8V7zM8 13h7a3 3 0 010 6H8v-6z') },
+  { to: '/strategies', label: 'Strategies', icon: I('M4 5h16v4H4zM4 11h16v4H4zM4 17h16v2H4z') },
+  { to: '/chart', label: 'Chart', icon: I('M4 18l4-6 4 3 8-10M4 6v12h16') },
+  { to: '/alerts', label: 'Alerts', icon: I('M18 16V11a6 6 0 10-12 0v5l-2 3h16zM10 22h4') },
 ];
 
 function Logo({ small = false }: { small?: boolean }) {
@@ -216,6 +222,15 @@ export default function Layout({ children }: { children: ReactNode }) {
         </header>
 
         <main className="content">{children}</main>
+
+        <nav className="bottom-nav" aria-label="Quick navigation">
+          {BOTTOM_NAV.map((it) => (
+            <NavLink key={it.to} to={it.to} end={it.end} className={({ isActive }) => `bottom-nav-link ${isActive ? 'active' : ''}`}>
+              <span className="bottom-nav-icon">{it.icon}</span>
+              <span>{it.label}</span>
+            </NavLink>
+          ))}
+        </nav>
 
         <footer className="app-footer">
           <span>RM TRADING AI ANALYST · Forex analytics terminal</span>
