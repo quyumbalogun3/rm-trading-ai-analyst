@@ -443,7 +443,7 @@ function toTimeframeRow(a: TimeframeAnalysis, signalForStance: OverallSignalActi
     weight: timeframeWeight(a.timeframe),
     signal: a.signal,
     direction: a.direction,
-    confidence: a.confidence,
+    confidence: Number.isFinite(a.confidence) ? clamp(Math.round(a.confidence), 0, 100) : 0,
     condition: a.condition,
     trend: a.trend,
     adx: a.adx,
