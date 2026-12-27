@@ -27,6 +27,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { to: '/forex', label: 'Forex', icon: I('M4 7h16M4 12h10M4 17h16M17 10l3 2-3 2') },
       { to: '/crypto', label: 'Crypto', icon: I('M12 3v18M8 7h6a3 3 0 010 6H8V7zM8 13h7a3 3 0 010 6H8v-6z') },
       { to: '/strategies', label: 'Strategies', icon: I('M4 5h16v4H4zM4 11h16v4H4zM4 17h16v2H4z') },
+      { to: '/combine', label: 'Combine 5 Strategies', icon: I('M4 6h4v12H4zM10 6h4v12h-4zM16 6h4v12h-4z') },
       { to: '/chart', label: 'Chart', icon: I('M4 18l4-6 4 3 8-10M4 6v12h16') },
       { to: '/alerts', label: 'Alerts', icon: I('M18 16V11a6 6 0 10-12 0v5l-2 3h16zM10 22h4') },
     ],
@@ -34,6 +35,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
   {
     section: 'More analysis',
     items: [
+      { to: '/combine', label: 'Combine 5 Strategies', icon: I('M4 6h4v12H4zM10 6h4v12h-4zM16 6h4v12h-4z') },
       { to: '/top-down', label: 'Top-Down Analysis', icon: I('M12 3v18M5 7l7-4 7 4M5 7l7 4 7-4M5 17l7 4 7-4') },
       { to: '/analyse-all', label: 'Analyse All', icon: I('M4 19V5m0 14h16M8 15l3-4 3 2 4-6') },
       { to: '/compare', label: 'Compare Strategies', icon: I('M8 4v16M16 4v16M4 9h8M12 15h8') },
