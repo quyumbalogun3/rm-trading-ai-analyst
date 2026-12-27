@@ -254,11 +254,6 @@ function readLSArray<T>(key: string): T[] {
 
 const AppContext = createContext<AppState | null>(null);
 
-function normalizeExchangeId(ex: string | null | undefined): string | null {
-  const value = typeof ex === 'string' ? ex.trim().toLowerCase() : '';
-  return value || null;
-}
-
 export function AppProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<Settings>(() => {
     const loaded = readLS<Settings>(LS_SETTINGS, DEFAULT_SETTINGS);
@@ -471,11 +466,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const reloadCandles = useCallback(() => setReloadTick((t) => t + 1), []);
 
-  const catalogRef = useRef(catalog);
-  catalogRef.current = catalog;
-  const selectionRef = useRef(selection);
-  selectionRef.current = selection;
-
   // Quotes for the three active market cards only.
   const ensureQuotes = useCallback((symbols: string[]) => {
     const missing = Array.from(new Set(symbols.map((s) => normalizeSymbol(s)))).filter(
@@ -616,6 +606,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       status,
       statusError,
       candles,
+      candleSource,
+      candleNote,
       candlesLoading,
       candlesError,
       reloadCandles,
@@ -648,6 +640,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       status,
       statusError,
       candles,
+      candleSource,
+      candleNote,
       candlesLoading,
       candlesError,
       reloadCandles,
