@@ -40,7 +40,6 @@ export function useOverallPairSignal(): OverallPairSignalState {
     candles,
     candleProvenance,
     candlesLoading,
-    status,
     reloadCandles,
   } = useApp();
   const [tick, setTick] = useState(0);
@@ -79,7 +78,6 @@ export function useOverallPairSignal(): OverallPairSignalState {
 
   const topDown = tfState.key === key && tfState.done ? tfState.data : null;
   const topDownProvenance = tfState.key === key && tfState.done ? tfState.provenance : null;
-  const live = Boolean(status?.liveConnected);
   const error =
     topDown && Object.keys(topDown).length === 0
       ? 'Unable to load multi-timeframe candles for this instrument. The overall signal is withheld until data is available.'
@@ -95,15 +93,17 @@ export function useOverallPairSignal(): OverallPairSignalState {
         topDown,
         symbol,
         exchange,
-        dataSource: candleProvenance?.isLive ? 'LIVE' : live ? 'LIVE' : 'DEMO',
-        isLive: candleProvenance?.isLive ?? live,
+        // LIVE is only allowed from verified provenance on the actual candle
+        // payload; a separate provider status flag can never promote DEMO data.
+        dataSource: candleProvenance?.isLive ? 'LIVE' : 'DEMO',
+        isLive: Boolean(candleProvenance?.isLive),
         provenance: candleProvenance,
         topDownProvenance,
       });
     } catch (err) {
       return null;
     }
-  }, [topDown, topDownProvenance, candlesLoading, candles, timeframe, symbol, exchange, live, candleProvenance]);
+  }, [topDown, topDownProvenance, candlesLoading, candles, timeframe, symbol, exchange, candleProvenance]);
 
   // Automatically record every valid Overall Pair Signal snapshot. The server
   // stores the original immutable analysis; duplicates resolve by fingerprint.

@@ -12,6 +12,7 @@ import {
   type OverallSignalOptions,
 } from './overallSignal';
 import { STRATEGIES } from './strategies/registry';
+import { buildTradeDecision, validateTradeLevels } from './tradeDecision';
 import { generateDemoCandles } from '../../server/demoMarket.js';
 import type {
   Action,
@@ -657,5 +658,151 @@ describe('RM OVERALL PAIR SIGNAL engine', () => {
     // Same market data with a different exchange label recomputes consistently
     // and keeps the requested exchange identity attached.
     assertCountsConsistent(btcBinance);
+  });
+});
+
+
+describe('RM OVERALL TRADE DECISION and LIVE provenance across all strategies', () => {
+  it('validates BUY and SELL levels and defaults WAIT with no invented levels', () => {
+    const now = Date.now();
+    const buySignal = analyzeOverallPairSignal({
+      strategies: Array.from({ length: 4 }, () => fakeStrategy('BUY', { confidence: 84 })),
+      candles: trendCandles(1, 320, 'H1', now),
+      timeframe: 'H1',
+      topDown: topDownTrend(1, now),
+      symbol: 'EUR/USD',
+      now,
+    });
+    expect(buySignal.signal).toBe('BUY');
+    const buy = buildTradeDecision(buySignal);
+    expect(buy.action).toBe('BUY');
+    expect(buy.levels).not.toBeNull();
+    const bl = buy.levels!;
+    expect(bl.stopLoss).toBeLessThan(bl.entry);
+    expect(bl.entry).toBeLessThan(bl.tp1);
+    expect(bl.tp1).toBeLessThan(bl.tp2);
+    expect(bl.tp2).toBeLessThan(bl.tp3);
+    expect(validateTradeLevels('BUY', bl).valid).toBe(true);
+    // Displayed R:R is the validated TP2 distance divided by the SL distance.
+    expect(bl.riskReward).toBeCloseTo((bl.tp2 - bl.entry) / (bl.entry - bl.stopLoss), 2);
+
+    const sellSignal = analyzeOverallPairSignal({
+      strategies: Array.from({ length: 4 }, () => fakeStrategy('SELL', { confidence: 84 })),
+      candles: trendCandles(-1, 320, 'H1', now),
+      timeframe: 'H1',
+      topDown: topDownTrend(-1, now),
+      symbol: 'EUR/USD',
+      now,
+    });
+    expect(sellSignal.signal).toBe('SELL');
+    const sell = buildTradeDecision(sellSignal);
+    expect(sell.action).toBe('SELL');
+    const sl = sell.levels!;
+    expect(sl.stopLoss).toBeGreaterThan(sl.entry);
+    expect(sl.entry).toBeGreaterThan(sl.tp1);
+    expect(sl.tp1).toBeGreaterThan(sl.tp2);
+    expect(sl.tp2).toBeGreaterThan(sl.tp3);
+    expect(validateTradeLevels('SELL', sl).valid).toBe(true);
+    expect(sl.riskReward).toBeCloseTo((sl.entry - sl.tp2) / (sl.stopLoss - sl.entry), 2);
+
+    const waitSignal = analyzeOverallPairSignal({
+      strategies: [fakeStrategy('WAIT', { confidence: 55 }), fakeStrategy('NO SETUP')],
+      candles: trendCandles(1, 320, 'H1', now),
+      timeframe: 'H1',
+      topDown: topDownTrend(1, now),
+      symbol: 'EUR/USD',
+      now,
+    });
+    const wait = buildTradeDecision(waitSignal);
+    expect(wait.action).toBe('WAIT');
+    expect(wait.levels).toBeNull();
+    expect(wait.blockReason).toBeTruthy();
+    expect(wait.missingConfirmations.length).toBeGreaterThan(0);
+    expect(wait.whatChangesDecision.length).toBeGreaterThan(0);
+    // WAIT with invented levels is rejected; malformed direction levels fail too.
+    expect(validateTradeLevels('WAIT', bl).valid).toBe(false);
+    expect(validateTradeLevels('BUY', { ...bl, stopLoss: bl.entry + 1 }).valid).toBe(false);
+  });
+
+  it('stamps every one of the 30 registered strategies with LIVE or DEMO provenance from the same candles', () => {
+    const now = Date.now();
+    expect(STRATEGIES.length).toBeGreaterThanOrEqual(30);
+    const liveMark = { source: 'LIVE' as const, isLive: true, provider: 'twelve-data' };
+    const topDownProvenance = Object.fromEntries(TF_ORDER.map((tf) => [tf, liveMark])) as Partial<Record<TimeframeId, typeof liveMark>>;
+    const base = {
+      strategies: STRATEGIES,
+      candles: demoCandles('EUR/USD', 'H1', 320),
+      timeframe: 'H1' as TimeframeId,
+      topDown: topDownDemo('EUR/USD'),
+      symbol: 'EUR/USD',
+      now,
+    };
+    const live = analyzeOverallPairSignal({
+      ...base,
+      provenance: liveMark,
+      topDownProvenance,
+      dataSource: 'LIVE',
+      isLive: true,
+    });
+    expect(live.strategies).toHaveLength(STRATEGIES.length);
+    expect(live.strategyProvenance).toHaveLength(STRATEGIES.length);
+    expect(live.dataStatus).toBe('LIVE');
+    expect(live.timeframeRows.every((row) => row.source === 'LIVE' && row.isLive === true && Boolean(row.latestCandleAt))).toBe(true);
+    for (const row of live.strategyProvenance) {
+      expect(row.valid).toBe(true);
+      expect(row.source).toBe('LIVE');
+      expect(row.isLive).toBe(true);
+      expect(row.provider).toBe('twelve-data');
+      expect(row.latestCandleAt).toBeTruthy();
+      expect(row.candleCount).toBeGreaterThanOrEqual(30);
+    }
+    for (const s of live.strategies) {
+      expect(s.source).toBe('LIVE');
+      expect(s.isLive).toBe(true);
+      expect(s.latestCandleAt).toBeTruthy();
+      expect(s.dataValid).toBe(true);
+    }
+    const decision = buildTradeDecision(live);
+    if (decision.action !== 'WAIT') {
+      expect(decision.levels).not.toBeNull();
+      expect(validateTradeLevels(decision.action, decision.levels).valid).toBe(true);
+    } else {
+      expect(decision.levels).toBeNull();
+    }
+
+    // Same candles without LIVE evidence: every strategy and row is DEMO.
+    const demo = analyzeOverallPairSignal({ ...base, dataSource: 'DEMO', isLive: false });
+    expect(demo.dataStatus).toBe('DEMO');
+    expect(demo.strategyProvenance).toHaveLength(STRATEGIES.length);
+    expect(demo.strategyProvenance.every((row) => row.source === 'DEMO' && row.isLive === false)).toBe(true);
+    expect(demo.strategies.every((s) => s.source === 'DEMO' && s.isLive === false)).toBe(true);
+    expect(demo.timeframeRows.every((row) => row.source === 'DEMO' && row.isLive === false)).toBe(true);
+    expect(buildTradeDecision(demo).liveReady).toBe(false);
+  });
+
+  it('never labels the overall decision LIVE when any required timeframe is DEMO', () => {
+    const now = Date.now();
+    const liveMark = { source: 'LIVE' as const, isLive: true, provider: 'twelve-data' };
+    const topDownProvenance: Partial<Record<TimeframeId, typeof liveMark>> = {};
+    for (const tf of TF_ORDER) topDownProvenance[tf] = liveMark;
+    topDownProvenance.M1 = { source: 'DEMO', isLive: false, provider: null };
+    const r = analyzeOverallPairSignal({
+      strategies: STRATEGIES,
+      candles: demoCandles('EUR/USD', 'H1', 320),
+      timeframe: 'H1',
+      topDown: topDownDemo('EUR/USD'),
+      symbol: 'EUR/USD',
+      provenance: liveMark,
+      topDownProvenance,
+      dataSource: 'LIVE',
+      isLive: true,
+      now,
+    });
+    expect(r.dataStatus).toBe('DEMO');
+    expect(r.liveReady).toBe(false);
+    const m1 = r.timeframeRows.find((row) => row.timeframe === 'M1');
+    expect(m1?.source).toBe('DEMO');
+    expect(m1?.isLive).toBe(false);
+    expect(buildTradeDecision(r).liveReady).toBe(false);
   });
 });

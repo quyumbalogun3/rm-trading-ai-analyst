@@ -58,6 +58,20 @@ const CACHE_TTL_MS = Object.freeze({
 
 const QUOTE_CACHE_TTL_MS = 30 * 1000;
 
+// Provider requests are rounded up to shared buckets so the chart (320/420)
+// and the multi-timeframe analysis (320) reuse one cached provider call per
+// symbol/timeframe instead of consuming two credits for overlapping history.
+export const CANDLE_COUNT_BUCKETS = Object.freeze([60, 120, 180, 240, 320, 420, 600, 800, 1200]);
+
+function bucketCandleCount(count) {
+  return CANDLE_COUNT_BUCKETS.find((b) => b >= count) ?? 1200;
+}
+
+function trimCandleResult(result, count) {
+  if (!result || !result.ok || !Array.isArray(result.candles)) return result;
+  return { ...result, candles: result.candles.slice(-count) };
+}
+
 function sanitizeMessage(message, apiKey) {
   let text = String(message || 'Twelve Data request failed.');
   if (apiKey) text = text.split(apiKey).join('[redacted]');
@@ -328,21 +342,22 @@ export function createTwelveDataClient(options = {}) {
       return providerError('invalid_timeframe', 'Unsupported timeframe for Twelve Data.');
     }
     const count = Math.max(60, Math.min(1200, Math.floor(Number(countInput) || 420)));
+    const bucket = bucketCandleCount(count);
     const market = getActiveMarket(symbol);
-    const key = `${symbol}|${timeframe}|${count}`;
+    const key = `${symbol}|${timeframe}|${bucket}`;
     const at = now();
 
     const cached = cache.get(key);
-    if (cached && cached.expiresAt > at) return cached.result;
+    if (cached && cached.expiresAt > at) return trimCandleResult(cached.result, count);
 
     const pending = inflight.get(key);
-    if (pending) return pending;
+    if (pending) return pending.then((result) => trimCandleResult(result, count));
 
     const task = (async () => {
       const response = await providerGet('/time_series', {
         symbol: market.twelveDataSymbol,
         interval,
-        outputsize: count,
+        outputsize: bucket,
         order: 'asc',
         timezone: 'UTC',
       });
@@ -351,7 +366,7 @@ export function createTwelveDataClient(options = {}) {
         return response;
       }
       const values = response.body?.values;
-      const validation = validateTwelveDataValues(values, timeframe, now(), count);
+      const validation = validateTwelveDataValues(values, timeframe, now(), bucket);
       if (!validation.ok) {
         noteError(validation.error, validation.message);
         return validation;
@@ -377,7 +392,8 @@ export function createTwelveDataClient(options = {}) {
 
     inflight.set(key, task);
     try {
-      return await task;
+      const result = await task;
+      return trimCandleResult(result, count);
     } finally {
       inflight.delete(key);
     }
