@@ -13,6 +13,7 @@ import { generateDemoCandles, summarizeDemoQuote, hashString } from './demoMarke
 import { PAIRS, getPair } from '../shared/pairs.js';
 import { TIMEFRAME_IDS, getTimeframe } from '../shared/timeframes.js';
 import { providerStatus, liveDataNotice } from './providers.js';
+import { getCatalog, getCatalogSync, resolveInstrument, catalogMeta } from './instruments.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -49,6 +50,26 @@ app.get('/api/market/status', (_req, res) => {
   });
 });
 
+// Searchable instrument catalogue. Combines the built-in static catalogue with
+// live discovery from connected public exchange endpoints (Kraken/OKX/CoinGecko
+// names). It never invents symbols or prices; instruments with no usable
+// reference price are flagged dataStatus='unavailable'.
+app.get('/api/instruments', async (req, res, next) => {
+  try {
+    const refresh = String(req.query.refresh || '') === '1';
+    const catalog = await getCatalog({ force: refresh });
+    res.set('Cache-Control', 'no-store');
+    return res.json({
+      ...catalogMeta(catalog),
+      liveDataConnected: false,
+      categories: catalog.categories,
+      instruments: catalog.instruments,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 app.get('/api/pairs', (req, res) => {
   const q = String(req.query.query || '').trim().toLowerCase();
   const list = q
@@ -67,50 +88,117 @@ app.get('/api/pairs', (req, res) => {
 // is kept as a backward-compatible alias. Accepts `limit` (canonical) or
 // `count` (alias), clamped to 60..1200. Responses are always DEMO data unless a
 // live provider adapter is implemented ({ source: 'DEMO', isLive: false }).
-function candlesHandler(req, res) {
+async function candlesHandler(req, res, next) {
   const symbol = String(req.query.symbol || '').toUpperCase().trim();
   const timeframe = String(req.query.timeframe || 'H1').toUpperCase().trim();
+  const exchangeRaw = String(req.query.exchange || '').toUpperCase().trim();
   const rawCount = Number(req.query.limit || req.query.count || 420);
   const count = Number.isFinite(rawCount) ? Math.max(60, Math.min(1200, Math.floor(rawCount))) : 420;
 
-  if (!getPair(symbol)) {
-    return res.status(400).json({ error: 'unknown_symbol', message: `Symbol ${symbol || '(empty)'} is not in the instrument list.` });
-  }
   if (!TIMEFRAME_IDS.includes(timeframe)) {
     return res.status(400).json({ error: 'unknown_timeframe', message: `Timeframe must be one of ${TIMEFRAME_IDS.join(', ')}.` });
   }
-
-  const payload = generateDemoCandles(symbol, timeframe, count);
-  res.set('Cache-Control', 'no-store');
-  return res.json(payload);
+  try {
+    const instrument = await resolveInstrument(symbol);
+    if (!instrument) {
+      return res.status(400).json({ error: 'unknown_symbol', message: `Symbol ${symbol || '(empty)'} is not in the instrument catalogue.` });
+    }
+    let exchange = null;
+    if (instrument.market === 'crypto' && Array.isArray(instrument.exchanges) && instrument.exchanges.length > 0) {
+      if (exchangeRaw && !instrument.exchanges.includes(exchangeRaw)) {
+        return res.status(400).json({
+          error: 'unknown_exchange',
+          message: `${exchangeRaw} does not list ${instrument.symbol}. Available exchanges: ${instrument.exchanges.join(', ')}.`,
+          exchanges: instrument.exchanges,
+        });
+      }
+      exchange = exchangeRaw || instrument.primaryExchange || instrument.exchanges[0] || null;
+    }
+    if (instrument.dataStatus === 'unavailable' || !Number.isFinite(instrument.demoBase) || instrument.demoBase <= 0) {
+      return res.status(409).json({
+        error: 'instrument_data_unavailable',
+        message: `${instrument.symbol} has no reference price yet, so no analysis or DEMO candles can be produced. ${instrument.dataWarning || 'Wait for a listing with a reference price or choose another instrument.'}`,
+        symbol: instrument.symbol,
+        exchange,
+        source: 'unavailable',
+        isLive: false,
+        dataStatus: 'unavailable',
+      });
+    }
+    res.set('Cache-Control', 'no-store');
+    const payload = generateDemoCandles(symbol, timeframe, count, { instrument, exchange });
+    return res.json({
+      ...payload,
+      exchange,
+      dataStatus: instrument.dataStatus,
+      liquidity: instrument.liquidity,
+      dataWarning: instrument.dataWarning,
+    });
+  } catch (err) {
+    return next(err);
+  }
 }
 
 app.get('/api/market/candles', candlesHandler);
 app.get('/api/candles', candlesHandler);
 
-app.get('/api/quote', (req, res) => {
+app.get('/api/quote', async (req, res, next) => {
   const symbol = String(req.query.symbol || '').toUpperCase().trim();
-  if (!getPair(symbol)) {
-    return res.status(400).json({ error: 'unknown_symbol', message: `Symbol ${symbol || '(empty)'} is not in the instrument list.` });
+  const exchangeRaw = String(req.query.exchange || '').toUpperCase().trim();
+  try {
+    const instrument = await resolveInstrument(symbol);
+    if (!instrument) {
+      return res.status(400).json({ error: 'unknown_symbol', message: `Symbol ${symbol || '(empty)'} is not in the instrument catalogue.` });
+    }
+    let exchange = null;
+    if (instrument.market === 'crypto' && Array.isArray(instrument.exchanges) && instrument.exchanges.length > 0) {
+      if (exchangeRaw && !instrument.exchanges.includes(exchangeRaw)) {
+        return res.status(400).json({
+          error: 'unknown_exchange',
+          message: `${exchangeRaw} does not list ${instrument.symbol}. Available exchanges: ${instrument.exchanges.join(', ')}.`,
+          exchanges: instrument.exchanges,
+        });
+      }
+      exchange = exchangeRaw || instrument.primaryExchange || instrument.exchanges[0] || null;
+    }
+    if (instrument.dataStatus === 'unavailable' || !Number.isFinite(instrument.demoBase) || instrument.demoBase <= 0) {
+      return res.status(409).json({
+        error: 'instrument_data_unavailable',
+        message: `${instrument.symbol} has no reference price yet, so no quote is available. ${instrument.dataWarning || ''}`.trim(),
+        symbol: instrument.symbol,
+        exchange,
+        source: 'unavailable',
+        isLive: false,
+        dataStatus: 'unavailable',
+      });
+    }
+    const payload = summarizeDemoQuote(symbol, exchange, instrument);
+    return res.json({ ...payload, exchange, dataStatus: instrument.dataStatus, dataWarning: instrument.dataWarning });
+  } catch (err) {
+    return next(err);
   }
-  return res.json(summarizeDemoQuote(symbol));
 });
 
 // Optional forward-compatible hooks for live integration. When live providers are
 // not connected these return 503 with an explicit message - never fake live data.
-app.get('/api/live/candles', (req, res) => {
+app.get('/api/live/candles', async (req, res, next) => {
   const symbol = String(req.query.symbol || '').toUpperCase().trim();
   const timeframe = String(req.query.timeframe || 'H1').toUpperCase().trim();
-  if (!getPair(symbol) || !getTimeframe(timeframe)) {
-    return res.status(400).json({ error: 'invalid_request' });
+  try {
+    const instrument = await resolveInstrument(symbol);
+    if (!instrument || !getTimeframe(timeframe)) {
+      return res.status(400).json({ error: 'invalid_request' });
+    }
+    return res.status(503).json({
+      error: 'live_data_not_connected',
+      message: liveDataNotice,
+      requested: { symbol, timeframe, exchange: String(req.query.exchange || '').toUpperCase().trim() || null },
+      source: 'unavailable',
+      isLive: false,
+    });
+  } catch (err) {
+    return next(err);
   }
-  res.status(503).json({
-    error: 'live_data_not_connected',
-    message: liveDataNotice,
-    requested: { symbol, timeframe },
-    source: 'unavailable',
-    isLive: false,
-  });
 });
 
 app.use('/api', (_req, res) => {
