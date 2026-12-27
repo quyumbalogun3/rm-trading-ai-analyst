@@ -127,6 +127,7 @@ export default function CandleChart({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [width, setWidth] = useState(800);
   const [view, setView] = useState<{ count: number; offset: number }>({ count: 90, offset: 0 });
+  const [fullscreen, setFullscreen] = useState(false);
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null);
   const dragRef = useRef<{ x: number; offset: number; pointers: Map<number, { x: number; y: number }>; pinchDist: number; pinchCount: number }>({
     x: 0,
@@ -856,11 +857,11 @@ export default function CandleChart({
   const startIdx = Math.max(0, candles.length - view.offset - view.count);
 
   return (
-    <div className="chart-shell">
+    <div className={`chart-shell ${fullscreen ? 'fullscreen' : ''}`}>
       <div
         ref={wrapRef}
         className="chart-canvas-wrap"
-        style={{ height }}
+        style={{ height: fullscreen ? '100%' : height }}
         onWheel={onWheel}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -875,6 +876,7 @@ export default function CandleChart({
           <button type="button" className="chart-zbtn" onClick={zoomIn} title="Zoom in" aria-label="Zoom in">+</button>
           <button type="button" className="chart-zbtn" onClick={zoomOut} title="Zoom out" aria-label="Zoom out">−</button>
           <button type="button" className="chart-zbtn" onClick={resetView} title="Reset view" aria-label="Reset view">⟲</button>
+          <button type="button" className="chart-zbtn chart-fs-btn" onClick={() => setFullscreen((v) => !v)} title={fullscreen ? 'Exit full screen' : 'Full screen'} aria-label={fullscreen ? 'Exit full screen' : 'Full screen'}>{fullscreen ? '⤡' : '⤢'}</button>
         </div>
         <div className="chart-hint">Scroll / pinch to zoom · drag to pan · double-tap to reset</div>
       </div>

@@ -7,6 +7,7 @@ import { useMemo, useState } from 'react';
 import CandleChart, { defaultOverlays, type ChartLevels, type ChartLevelSet, type IndicatorKey } from '../components/CandleChart';
 import OverallPairSignal from '../components/OverallPairSignal';
 import { useOverallPairSignal } from '../hooks/useOverallPairSignal';
+import { buildTradeDecision } from '../engine/tradeDecision';
 import { ExchangeSelect, SymbolSelect, TimeframeSelector } from '../components/controls';
 import { ActionBadge, Card, DemoFlag, ErrorBox, Spinner } from '../components/ui';
 import { useApp } from '../state/AppContext';
@@ -32,7 +33,8 @@ export default function LiveChart() {
   const [showMarkers, setShowMarkers] = useState(true);
   const [showZones, setShowZones] = useState(true);
   const [showLevels, setShowLevels] = useState(true);
-  const { signal: overallSignal } = useOverallPairSignal();
+  const overallState = useOverallPairSignal();
+  const { signal: overallSignal } = overallState;
 
   const bias = useMemo(() => (candles.length ? analyzeTimeframe(timeframe, candles) : null), [candles, timeframe]);
 
@@ -54,9 +56,10 @@ export default function LiveChart() {
     return null;
   }, [run, bias, showLevels]);
 
+  const overallDecision = useMemo(() => (overallSignal ? buildTradeDecision(overallSignal) : null), [overallSignal]);
   const overallLevelSets = useMemo<ChartLevelSet[]>(() => {
-    if (!showLevels || !overallSignal?.actionable || !overallSignal.levels) return [];
-    const lv = overallSignal.levels;
+    const lv = overallDecision?.levels;
+    if (!showLevels || !lv || (overallDecision.action !== 'BUY' && overallDecision.action !== 'SELL')) return [];
     return [
       {
         tag: 'RM',
@@ -68,12 +71,12 @@ export default function LiveChart() {
           tp1: lv.tp1,
           tp2: lv.tp2,
           tp3: lv.tp3,
-          direction: overallSignal.signal === 'BUY' ? 'long' : 'short',
+          direction: overallDecision.action === 'BUY' ? 'long' : 'short',
           tag: 'RM OVERALL',
         },
       },
     ];
-  }, [showLevels, overallSignal]);
+  }, [showLevels, overallDecision]);
 
   const markers = useMemo(() => (showMarkers && run ? run.markers : []), [showMarkers, run]);
   const zones: Zone[] = useMemo(() => (showZones ? (run?.zones ?? []) : []), [showZones, run]);
@@ -136,7 +139,9 @@ export default function LiveChart() {
           </label>
         </div>
 
-        <div className="chip-row" style={{ marginBottom: 10 }} role="group" aria-label="Chart overlays">
+        <details className="chart-toolbar" open>
+          <summary>Indicators &amp; drawings</summary>
+          <div className="chip-row" style={{ marginTop: 8 }} role="group" aria-label="Chart overlays">
           {OVERLAYS.map((o) => (
             <button
               key={o.key}
@@ -158,7 +163,8 @@ export default function LiveChart() {
           <button type="button" className={`chip ${showZones ? 'active' : ''}`} aria-pressed={showZones} onClick={() => setShowZones((v) => !v)} disabled={strategyId === 'auto'}>
             S/R Zones
           </button>
-        </div>
+          </div>
+        </details>
 
         {candlesLoading && candles.length === 0 ? (
           <Spinner label="Loading candles…" />
@@ -179,7 +185,7 @@ export default function LiveChart() {
         )}
       </Card>
 
-      <OverallPairSignal compact />
+      <OverallPairSignal compact state={overallState} />
 
       <div className="two-col-even">
         <Card
