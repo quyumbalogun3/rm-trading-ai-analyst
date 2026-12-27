@@ -33,6 +33,53 @@ export interface StrategyAnnotations {
   legend: string[];
 }
 
+/** Independent ON/OFF keys for every supported drawing type. */
+export type DrawingKey =
+  | 'bos'
+  | 'choch'
+  | 'fvgBullish'
+  | 'fvgBearish'
+  | 'supply'
+  | 'demand'
+  | 'orderBlock'
+  | 'liquiditySweep'
+  | 'sr'
+  | 'levels';
+
+export type DrawingVisibility = Record<DrawingKey, boolean>;
+
+export interface DrawingControl {
+  key: DrawingKey;
+  label: string;
+  color: string;
+}
+
+export const DRAWING_CONTROLS: DrawingControl[] = [
+  { key: 'bos', label: 'BOS', color: '#2ee6a6' },
+  { key: 'choch', label: 'CHOCH', color: '#f2c14e' },
+  { key: 'fvgBullish', label: 'Bullish FVG', color: '#b48cff' },
+  { key: 'fvgBearish', label: 'Bearish FVG', color: '#ff78be' },
+  { key: 'supply', label: 'Supply', color: '#ff5d7a' },
+  { key: 'demand', label: 'Demand', color: '#2ee6a6' },
+  { key: 'orderBlock', label: 'Order Blocks', color: '#62b3ff' },
+  { key: 'liquiditySweep', label: 'Liquidity Sweeps', color: '#ffa657' },
+  { key: 'sr', label: 'Support & Resistance', color: '#7ff0cd' },
+  { key: 'levels', label: 'Entry & Trade Levels', color: '#f2c14e' },
+];
+
+export const DRAWING_KEYS: DrawingKey[] = DRAWING_CONTROLS.map((c) => c.key);
+
+export function allDrawingsVisible(): DrawingVisibility {
+  const out = {} as DrawingVisibility;
+  for (const k of DRAWING_KEYS) out[k] = true;
+  return out;
+}
+
+/** Provenance passed in by the page for the validated candle dataset used. */
+export interface AnnotationMeta {
+  timeframe?: string;
+}
+
 interface DrawingPlan {
   sr: boolean;
   supplyDemand: boolean;
@@ -120,8 +167,9 @@ export function detectStructures(candles: Candle[], plan: DrawingPlan): ChartStr
   const buckets = new Map<ChartStructureKind, ChartStructure[]>();
   const add = (s: ChartStructure) => {
     const list = buckets.get(s.kind) ?? [];
-    if (list.length >= maxFor[s.kind]) return;
-    // Prevent near-duplicate drawings of the same kind.
+    // Prevent near-duplicate drawings of the same kind. The per-kind limit is
+    // applied at the end so the MOST RECENT patterns are the ones kept (taking
+    // the first N in scan order kept only the oldest, off-screen drawings).
     const dup = list.some(
       (x) => Math.abs(x.low - s.low) < avgBody * 0.15 && Math.abs(x.high - s.high) < avgBody * 0.15 && Math.abs(x.startIndex - s.startIndex) < 8
     );
@@ -314,13 +362,16 @@ export function detectStructures(candles: Candle[], plan: DrawingPlan): ChartStr
     void lastLowSwing;
   }
 
-  // Return chronological, most-recent-last within each kind.
+  // Keep only the most recent patterns per kind, then return most-recent-first
+  // so the chart and Combine 5 prioritise drawings inside the visible window.
   const ordered: ChartStructure[] = [];
   const kinds: ChartStructureKind[] = ['supply', 'demand', 'order_block', 'fvg', 'bos', 'choch', 'liquidity_sweep'];
   for (const k of kinds) {
-    const list = buckets.get(k);
-    if (list) ordered.push(...list.sort((a, b) => a.startIndex - b.startIndex));
+    const list = buckets.get(k) ?? [];
+    list.sort((a, b) => a.endIndex - b.endIndex || a.startIndex - b.startIndex);
+    ordered.push(...list.slice(-maxFor[k]));
   }
+  ordered.sort((a, b) => b.endIndex - a.endIndex || b.startIndex - a.startIndex);
   return ordered;
 }
 
@@ -336,37 +387,111 @@ const STRUCTURE_LABELS: Record<ChartStructureKind, string> = {
   liquidity_sweep: 'Liquidity sweep',
 };
 
+/** Direction-aware legend label for a structure drawing. */
+export function structureLegendLabel(s: Pick<ChartStructure, 'kind' | 'bias'>): string {
+  if (s.kind === 'fvg') {
+    return s.bias === 'bullish' ? 'Bullish FVG' : s.bias === 'bearish' ? 'Bearish FVG' : 'Fair value gap';
+  }
+  if (s.kind === 'bos') {
+    return s.bias === 'bullish' ? 'BOS bullish' : s.bias === 'bearish' ? 'BOS bearish' : 'BOS';
+  }
+  if (s.kind === 'choch') {
+    return s.bias === 'bullish' ? 'CHOCH bullish' : s.bias === 'bearish' ? 'CHOCH bearish' : 'CHOCH';
+  }
+  return STRUCTURE_LABELS[s.kind];
+}
+
+function buildLegend(
+  levels: ChartLevels | null,
+  zones: Zone[],
+  structures: ChartStructure[],
+  markers: Marker[]
+): string[] {
+  const legend: string[] = [];
+  if (levels) legend.push('Entry', 'Stop Loss', 'TP1', 'TP2', 'TP3');
+  if (zones.length) legend.push('Support & Resistance');
+  const seen = new Set<string>();
+  for (const s of structures) {
+    const label = structureLegendLabel(s);
+    if (seen.has(label)) continue;
+    seen.add(label);
+    if (!legend.includes(label)) legend.push(label);
+  }
+  if (markers.length) legend.push('Strategy signals');
+  return legend;
+}
+
+/** Whether a structure drawing passes the independent visibility controls. */
+export function isStructureVisible(
+  s: Pick<ChartStructure, 'kind' | 'bias'>,
+  v: DrawingVisibility
+): boolean {
+  switch (s.kind) {
+    case 'fvg':
+      if (s.bias === 'bullish') return v.fvgBullish;
+      if (s.bias === 'bearish') return v.fvgBearish;
+      return v.fvgBullish || v.fvgBearish;
+    case 'supply':
+      return v.supply;
+    case 'demand':
+      return v.demand;
+    case 'order_block':
+      return v.orderBlock;
+    case 'bos':
+      return v.bos;
+    case 'choch':
+      return v.choch;
+    case 'liquidity_sweep':
+      return v.liquiditySweep;
+    case 'support':
+    case 'resistance':
+      return v.sr;
+    default:
+      return true;
+  }
+}
+
+/** Apply the independent ON/OFF drawing controls without inventing drawings. */
+export function filterStrategyAnnotations(
+  ann: StrategyAnnotations,
+  visibility?: Partial<DrawingVisibility>
+): StrategyAnnotations {
+  const v: DrawingVisibility = { ...allDrawingsVisible(), ...(visibility ?? {}) };
+  const levels = v.levels ? ann.levels : null;
+  const zones = v.sr ? ann.zones : [];
+  const structures = ann.structures.filter((s) => isStructureVisible(s, v));
+  const markers = v.levels ? ann.markers : [];
+  return {
+    levels,
+    markers,
+    zones,
+    structures,
+    legend: buildLegend(levels, zones, structures, markers),
+  };
+}
+
 /** Build all chart drawings for the selected strategy and its own analysis. */
 export function buildStrategyAnnotations(
   strategy: StrategyDefinition,
   candles: Candle[],
-  run: StrategyRun
+  run: StrategyRun,
+  meta?: AnnotationMeta
 ): StrategyAnnotations {
   const plan = drawingPlanFor(strategy);
   const levels = buildTradeLevels(run.setup);
-  const zones = plan.sr ? run.zones : [];
-  const structures = detectStructures(candles, plan);
+  const tf = meta?.timeframe;
+  // Every drawing carries its originating strategy name and timeframe so the
+  // chart labels and the UI can always identify where it came from.
+  const stamp = { strategy: strategy.name, ...(tf ? { timeframe: tf } : {}) };
+  const zones = plan.sr ? run.zones.map((z) => ({ ...z, ...stamp })) : [];
+  const structures = detectStructures(candles, plan).map((s) => ({ ...s, ...stamp }));
   const markers = run.markers;
-
-  const legend: string[] = [];
-  if (levels) {
-    legend.push('Entry', 'Stop Loss', 'TP1', 'TP2', 'TP3');
-  }
-  if (zones.length) legend.push('Support & Resistance');
-  const seen = new Set<string>();
-  for (const s of structures) {
-    if (seen.has(s.kind)) continue;
-    seen.add(s.kind);
-    const label = STRUCTURE_LABELS[s.kind];
-    if (!legend.includes(label)) legend.push(label);
-  }
-  if (markers.length) legend.push('Strategy signals');
 
   return {
     levels,
     markers,
     zones,
     structures,
-    legend,
+    legend: buildLegend(levels, zones, structures, markers),
   };
 }
