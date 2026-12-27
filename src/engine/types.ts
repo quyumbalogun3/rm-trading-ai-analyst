@@ -59,6 +59,10 @@ export interface Zone {
   kind: 'support' | 'resistance';
   color?: string;
   tag?: string;
+  /** Originating timeframe of the validated candle dataset. */
+  timeframe?: string;
+  /** Originating registered strategy name. */
+  strategy?: string;
 }
 
 export interface ChartLevels {
@@ -98,6 +102,10 @@ export interface ChartStructure {
   bias?: 'bullish' | 'bearish' | 'neutral';
   color?: string;
   tag?: string;
+  /** Originating timeframe of the validated candle dataset. */
+  timeframe?: string;
+  /** Originating registered strategy name. */
+  strategy?: string;
 }
 
 export interface PreparedStrategy {
